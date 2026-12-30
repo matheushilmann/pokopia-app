@@ -1,0 +1,25 @@
+{
+  "name": "pokopia-app",
+  "version": "1.0.0",
+  "description": "Construções no Pokopia",
+  "scripts": {
+    "build": "esbuild src/firebase.js --bundle --minify --format=esm --outfile=public/vendor/firebase.js",
+    "templates": "node scripts/templates.js",
+    "dev": "npm run build && firebase emulators:start --project demo-pokopia",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-pokopia \"node tests/rules.test.js\"",
+    "deploy": "firebase deploy --only hosting,firestore:rules",
+    "test": "node tests/templates.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "dotprompt": "^1.1.3",
+    "esbuild": "^0.28.2",
+    "firebase-tools": "^16.0.1"
+  },
+  "private": true,
+  "type": "module"
+}

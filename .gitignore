@@ -1,0 +1,7 @@
+node_modules/
+public/vendor/
+.firebase/
+.firebaserc
+*.log
+serviceAccount*.json
+.env

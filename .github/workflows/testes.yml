@@ -1,0 +1,31 @@
+name: testes
+
+# roda a cada envio para o GitHub; só testa, não publica nada
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: npm ci
+      - name: Modelos da IA
+        run: npm test
+      - name: Montar o pacote do Firebase
+        run: npm run build
+      - name: Regras de proteção do banco
+        run: npm run test:rules

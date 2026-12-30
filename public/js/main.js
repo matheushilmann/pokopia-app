@@ -1,0 +1,106 @@
+/* ===================== ENTRADA E NUVEM ===================== */
+import * as fb from '../vendor/firebase.js';
+import { CONFIG } from '../config.js';
+
+const gate=document.getElementById('gate'), shell=document.getElementById('shell');
+function screen(title,text,button,action){
+  shell.hidden=true; gate.hidden=false;
+  gate.innerHTML='<div class="card"><h1></h1><p></p></div>';
+  gate.querySelector('h1').textContent=title; gate.querySelector('p').textContent=text;
+  if(button){const b=document.createElement('button');b.className='btn';b.textContent=button;b.onclick=action;gate.firstChild.append(b)}
+}
+
+async function boot(){
+  const local=['localhost','127.0.0.1'].includes(location.hostname);
+  /* no Firebase Hosting a configuração do projeto vem deste endereço reservado */
+  let config;
+  try{config=await (await fetch('/__/firebase/init.json')).json()}
+  catch(e){if(!local)throw e;config={apiKey:'demo',projectId:'demo-pokopia',appId:'1:1:web:1',authDomain:'demo-pokopia.firebaseapp.com'}}
+  if(location.hostname.endsWith('.web.app'))config.authDomain=location.hostname;
+  const app=fb.initializeApp(config);
+  if(CONFIG.recaptchaSiteKey){
+    if(local)self.FIREBASE_APPCHECK_DEBUG_TOKEN=true;
+    fb.initializeAppCheck(app,{provider:new fb.ReCaptchaEnterpriseProvider(CONFIG.recaptchaSiteKey),isTokenAutoRefreshEnabled:true});
+  }
+  const auth=fb.getAuth(app);
+  const db=fb.initializeFirestore(app,{localCache:fb.persistentLocalCache({tabManager:fb.persistentMultipleTabManager()})});
+  if(local){fb.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});fb.connectFirestoreEmulator(db,'127.0.0.1',8080)}
+  const model=fb.getTemplateGenerativeModel(fb.getAI(app,{backend:new fb.GoogleAIBackend(),useLimitedUseAppCheckTokens:true}));
+
+  const login=async()=>{
+    const provider=new fb.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:'select_account'});
+    try{await fb.signInWithPopup(auth,provider)}
+    catch(e){
+      if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')return fb.signInWithRedirect(auth,provider);
+      if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')screen('Não deu para entrar','Tente de novo.','Entrar com Google',login);
+    }
+  };
+
+  let stop=[];
+  fb.onAuthStateChanged(auth,async user=>{
+    stop.forEach(f=>f()); stop=[];
+    if(!user){
+      if(started){location.hash='';location.reload();return}
+      screen('Construções no Pokopia','Entre para ver suas construções e guardar o progresso.','Entrar com Google',login);
+      return;
+    }
+    const out=()=>fb.signOut(auth);
+    let allowed;
+    screen('Um instante','Conferindo seu acesso…');
+    try{allowed=(await fb.getDoc(fb.doc(db,'allow',user.email))).exists()}
+    catch(e){console.warn(e);screen('Sem conexão','Não consegui conferir seu acesso agora.','Tentar de novo',()=>location.reload());return}
+    if(!allowed){screen('Sem acesso',`A conta ${user.email} não está na lista deste app.`,'Sair',out);return}
+    start(user);
+  });
+
+  function start(user){
+    const base=['users',user.uid];
+    const obraRef=id=>fb.doc(db,...base,'obras',id), fotoRef=(id,i)=>fb.doc(db,...base,'obras',id,'fotos',String(i));
+    window.Cloud={
+      signOut:()=>fb.signOut(auth),
+      saveMarks:marks=>fb.setDoc(fb.doc(db,...base,'estado','progresso'),{marcas:marks},{merge:true}),
+      saveObra:(id,data,photos)=>{
+        const batch=fb.writeBatch(db);
+        (photos||[]).forEach((url,i)=>batch.set(fotoRef(id,i),{data:url}));
+        batch.set(obraRef(id),{...data,updatedAt:fb.serverTimestamp()});
+        return batch.commit();
+      },
+      deleteObra:(id,n)=>{
+        const batch=fb.writeBatch(db);
+        for(let i=0;i<n;i++)batch.delete(fotoRef(id,i));
+        batch.delete(obraRef(id));
+        return batch.commit();
+      },
+      loadPhotos:async id=>{
+        const snap=await fb.getDocs(fb.collection(db,...base,'obras',id,'fotos'));
+        const out=[]; snap.forEach(d=>out[+d.id]=d.data().data); return out;
+      },
+      generate:async(kind,vars)=>{
+        const templateId=kind==='analisar'?CONFIG.templateAnalisar:CONFIG.templateAjustar;
+        const res=await model.generateContent({templateId,templateVariables:vars});
+        return res.response.text();
+      }
+    };
+
+    const first={marks:false,obras:false};
+    const ready=()=>{
+      if(!first.marks||!first.obras)return;
+      gate.hidden=true; shell.hidden=false;
+      if(!started)startApp(); else{reload();render()}
+    };
+    const lost=e=>{console.warn(e);screen('Algo deu errado','Não consegui ler seus dados.','Tentar de novo',()=>location.reload())};
+    stop.push(fb.onSnapshot(fb.doc(db,...base,'estado','progresso'),snap=>{
+      checks={...((snap.data()||{}).marcas||{})}; first.marks=true; ready();
+    },lost));
+    let turn=0;
+    stop.push(fb.onSnapshot(fb.collection(db,...base,'obras'),async snap=>{
+      const mine=++turn, docs={};
+      snap.forEach(d=>docs[d.id]=d.data());
+      await cloudObras(docs);
+      if(mine!==turn)return;
+      first.obras=true; ready();
+    },lost));
+  }
+}
+boot().catch(e=>{console.error(e);screen('Não abriu','Este app precisa ser aberto pelo endereço do Firebase, com internet.','Tentar de novo',()=>location.reload())});

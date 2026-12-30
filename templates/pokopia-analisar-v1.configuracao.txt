@@ -1,0 +1,90 @@
+---
+model: 'gemini-3.8-flash'
+config:
+  temperature: 0.2
+input:
+  schema:
+    imagens?(array, fotos e quadros de video):
+      type: object
+      properties:
+        mime_type: string
+        contents: string
+output:
+  format: json
+  schema:
+    recusa: string
+    construcao?(object):
+      nome: string
+      terreno(object):
+        largura: integer
+        profundidade: integer
+      cores(object):
+        paredes: string
+        divisorias: string
+        telhado: string
+        janelas_portas: string
+        colunas: string
+      volumes(array):
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+        altura: integer
+      divisorias(array):
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+        altura: integer
+      telhados(array):
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+        camada: integer
+      beirais(array):
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+        camada: integer
+      colunas(array):
+        x: integer
+        y: integer
+      altura_colunas: integer
+      aberturas(array):
+        tipo: string
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+        z0: integer
+        z1: integer
+      pisos(array):
+        tipo: string
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+      muros(array):
+        y: integer
+        x0: integer
+        x1: integer
+        altura: integer
+        cor: string
+      cercas(array):
+        y: integer
+        x0: integer
+        x1: integer
+      arvores(array):
+        x0: integer
+        x1: integer
+        y0: integer
+        y1: integer
+      comodos(array):
+        nome: string
+        itens(array):
+          item: string
+          quantidade: integer
+          rotulo: string
+---

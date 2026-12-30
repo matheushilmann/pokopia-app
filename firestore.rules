@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Quem pode usar: os e-mails cadastrados à mão na coleção "allow" do console.
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allow/$(request.auth.token.email));
+    }
+    function owner(uid) {
+      return allowed() && request.auth.uid == uid;
+    }
+    function validId(id) {
+      return id == 'futaba' || id.matches('obra[a-z0-9]{1,30}');
+    }
+
+    // cada pessoa só consegue ver se o PRÓPRIO e-mail está na lista
+    match /allow/{email} {
+      allow get: if request.auth != null && request.auth.token.email == email;
+      allow list, write: if false;
+    }
+
+    match /users/{uid}/estado/progresso {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['marcas'])
+        && request.resource.data.marcas is map
+        && request.resource.data.marcas.size() <= 3000;
+    }
+
+    match /users/{uid}/obras/{obra} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && validId(obra)
+        && request.resource.data.keys().hasOnly(['draft', 'fotos', 'versions', 'updatedAt'])
+        && request.resource.data.draft is bool
+        && request.resource.data.fotos is int && request.resource.data.fotos >= 0 && request.resource.data.fotos <= 6
+        && request.resource.data.versions is list
+        && request.resource.data.versions.size() >= 1 && request.resource.data.versions.size() <= 15
+        && request.resource.data.updatedAt == request.time;
+
+      match /fotos/{n} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && validId(obra) && n.matches('[0-5]')
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 250000
+          && request.resource.data.data.matches('data:image/jpeg;base64,.*');
+      }
+    }
+    // tudo o que não está acima é negado
+  }
+}

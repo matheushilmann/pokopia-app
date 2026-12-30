@@ -1,0 +1,272 @@
+/* ===================== APLICATIVO ===================== */
+const app=document.getElementById('app'), sheet=document.getElementById('sheet'), zoom=document.getElementById('zoom');
+const svgUrl=t=>'data:image/svg+xml,'+encodeURIComponent(t);
+const NOICON=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#eadbc4"/><text x="24" y="33" font-size="26" font-weight="700" text-anchor="middle" fill="#3b2a44">?</text></svg>');
+const NOPHOTO=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#eadbc4"/><text x="160" y="96" font-family="sans-serif" font-size="16" text-anchor="middle" fill="#3b2a44">Sem imagem</text></svg>');
+let BUILDS=[], started=false;
+const reload=()=>{BUILDS=loadBuilds(allRaw())};
+const img=k=>own(ASSETS.icons,k)?ASSETS.icons[k]:NOICON, photo=(b,i=0)=>b.photos[i]||b.photos[0]||NOPHOTO;
+
+/* ---------- progresso (fica na conta) ---------- */
+const LSUI='pokopia-ui-v1';
+let checks={}, ui={chip:'fab',plan:'camada',layer:'1'};
+try{Object.assign(ui,JSON.parse(localStorage.getItem(LSUI))||{})}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LSUI,JSON.stringify(ui))}catch(e){}};
+function setCheck(keys,val){
+  const patch={};
+  keys.forEach(k=>{checks[k]=val;patch[k]=val});
+  if(keys.length)Cloud.saveMarks(patch).catch(failed);
+  render();
+}
+
+/* ---------- cores ---------- */
+const BASE={win:'#b9e2ee',fence:'#9aa0a6',tree:'#5aa832',sand:'#e9bd7c',stone:'#c9c4bb',floor:'#9b7b96',water:'#8ccdf3',grass:'#d7e8c0'};
+const LABEL={win:'janela',door:'porta',roof:'telhado',pil:'coluna',fence:'cerca',tree:'árvore',sand:'areia',stone:'calçada',floor:'piso de madeira',water:'água'};
+function colors(b){const L=b.look,P=PALETTE;return {...BASE,wall:P[L.wall].fill,inner:P[L.inner].fill,door:P[L.trim].solid,roof:P[L.roof].fill,roof2:P[L.roof].alt,pil:P[L.pillar].fill,low:P.white.fill}}
+/* cor de um bloco: a do volume, se ele tiver uma própria */
+const tinted=t=>t==='wall'||t==='low'||t==='inner';
+const fillOf=(col,w,t,k)=>tinted(t)&&w.tint.get(k)?PALETTE[w.tint.get(k)].fill:col[t];
+function legendName(b,key){const [t,c]=key.split(':');return t==='wall'?'parede '+PALETTE[c||b.look.wall].f:t==='inner'?'divisória '+PALETTE[c||b.look.inner].f:t==='low'?'muro '+PALETTE[c||'white'].m:LABEL[t]}
+const LINE='#3b2a44';
+
+/* planta vista de cima: layer 'g' (chão), '1'.. ou 't' (tudo) */
+function planSVG(b,layer){
+  const w=world(b), COL=colors(b), {w:NX,d:NY}=b.geo, C=12, z=+layer-1; const counts={};
+  let s=`<svg viewBox="-16 -16 ${NX*C+20} ${NY*C+34}" role="img" aria-label="Planta vista de cima">`;
+  for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
+    let t=null, faint=false, fill='#ffffff', k='';
+    if(layer==='g'){ t=w.ground.get(x+','+y)||null; k=x+','+y+',0'; const o=w.out.get(k); if(o)t=o; if(!t&&w.v.get(k)){t=w.v.get(k); faint=true} fill=t?fillOf(COL,w,t,k):COL.grass; }
+    else if(layer==='t'){ let top=null; for(let n=w.top-1;n>=0;n--){const c=w.get(x,y,n); if(c){top=c;k=x+','+y+','+n;break}} t=top; fill=top?fillOf(COL,w,top,k):(w.ground.get(x+','+y)?COL[w.ground.get(x+','+y)]:COL.grass); if(top==='roof'&&(x+y)%2)fill=COL.roof2; }
+    else{ k=x+','+y+','+z; t=w.v.get(k)||null; if(t){fill=fillOf(COL,w,t,k); if(t==='roof'&&(x+y)%2)fill=COL.roof2} else if(z>0&&w.v.get(x+','+y+','+(z-1))){fill='#e4dfe8'} }
+    if(t&&!faint&&layer!=='t'){const c=tinted(t)&&w.tint.get(k), id=c?t+':'+c:t; counts[id]=(counts[id]||0)+1}
+    s+=`<rect x="${x*C}" y="${y*C}" width="${C}" height="${C}" fill="${fill}" stroke="${faint?'#8a8a8a':tinted(t)&&w.tint.get(k)==='white'?'#8d8577':'#cfc6b4'}" stroke-width="${tinted(t)&&w.tint.get(k)==='white'?1.3:.6}"${faint?' fill-opacity=".55"':''}/>`;
+    if(t==='win')s+=`<rect x="${x*C+2.5}" y="${y*C+2.5}" width="${C-5}" height="${C-5}" fill="none" stroke="${PALETTE[b.look.trim].line}" stroke-width="1.8"/>`;
+    if(t==='door')s+=`<circle cx="${x*C+C/2}" cy="${y*C+C/2}" r="2" fill="#fff"/>`;
+    if(t==='inner')s+=`<path d="M${x*C+3} ${y*C+C-3}L${x*C+C-3} ${y*C+3}" stroke="${LINE}" stroke-width="1.4" stroke-opacity=".6"/>`;
+  }
+  const line=(a,c,d,e)=>`<line x1="${a}" y1="${c}" x2="${d}" y2="${e}" stroke="${LINE}" stroke-opacity=".45" stroke-width=".8"/>`;
+  for(let i=0;i<=Math.max(NX,NY);i+=5){
+    if(i<=NX)s+=line(i*C,0,i*C,NY*C); if(i<=NY)s+=line(0,i*C,NX*C,i*C);
+    if(i&&i<=NX)s+=`<text x="${i*C-6}" y="-4" font-size="10" text-anchor="middle" fill="${LINE}">${i}</text>`;
+    if(i&&i<=NY)s+=`<text x="-5" y="${i*C-2}" font-size="10" text-anchor="end" fill="${LINE}">${i}</text>`;
+  }
+  s+=`<text x="${NX*C/2}" y="${NY*C+13}" font-size="11" font-weight="700" text-anchor="middle" fill="${LINE}">▼ rua (frente)</text></svg>`;
+  return {svg:s,counts};
+}
+/* fachada vista de fora */
+function facadeData(b,f){
+  const w=world(b), cols=[], tints=[]; let win=0, door=0;
+  for(let i=f.from;i<=f.to;i++){const col=[],tc=[];for(let z=f.minz||0;z<f.h;z++){const x=f.axis==='x'?i:f.at,y=f.axis==='x'?f.at:i,k=x+','+y+','+z;const t=w.v.get(k)||null;col[z]=t;tc[z]=w.tint.get(k);if(t==='win')win++;if(t==='door')door++}cols.push(col);tints.push(tc)}
+  return {cols,tints,win,door:door/2};
+}
+function facadeSVG(b,f){
+  const d=facadeData(b,f), COL=colors(b), trim=PALETTE[b.look.trim], C=18, n=d.cols.length, z0=f.minz||0, rows=f.h-z0;
+  let s=`<svg viewBox="0 0 ${n*C+18} ${rows*C+2}" style="max-width:${(n*C+18)*1.25}px" role="img" aria-label="Fachada ${f.name}">`;
+  d.cols.forEach((col,i)=>{for(let z=z0;z<f.h;z++){const t=col[z],X=i*C+16,Y=(f.h-1-z)*C+1,c=t==='wall'&&d.tints[i][z];
+    s+=`<rect x="${X}" y="${Y}" width="${C}" height="${C}" fill="${c?PALETTE[c].fill:t?COL[t]:'#e4dfe8'}" stroke="#8d8577" stroke-width=".7"/>`;
+    if(t==='win')s+=`<path d="M${X+C/2} ${Y+2}V${Y+C-2}M${X+2} ${Y+C/2}H${X+C-2}" stroke="${trim.line}" stroke-width="1.6" fill="none"/><rect x="${X+2}" y="${Y+2}" width="${C-4}" height="${C-4}" fill="none" stroke="${trim.line}" stroke-width="1.6"/>`;
+    if(t==='door'&&z%2===0)s+=`<circle cx="${X+C-5}" cy="${Y+2}" r="2" fill="#f3c93c"/>`;
+    if(t==='door')s+=`<rect x="${X+1}" y="${Y}" width="${C-2}" height="${C}" fill="none" stroke="${trim.dark}" stroke-width="1"/>`;
+  }});
+  for(let z=z0;z<f.h;z++)s+=`<text x="11" y="${(f.h-1-z)*C+13}" font-size="10" text-anchor="end" fill="${LINE}">${z+1}</text>`;
+  return {svg:s+'</svg>',win:d.win,door:d.door};
+}
+/* visão 3D simples */
+function draw3D(b,cv){
+  const w=world(b), COL=colors(b), {w:NX,d:NY}=b.geo, u=12, c=u*.866, H=w.top;
+  const W=Math.ceil((NX+NY)*c)+8, Hh=Math.ceil((NX+NY)*.5*u+H*u)+8, dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr; cv.height=Hh*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.lineWidth=.5; g.strokeStyle='rgba(59,42,68,.55)';
+  const ox=4, oy=H*u+NX*.5*u+4;
+  const P=(x,y,z)=>[ox+(x+y)*c, oy-((x-y)*.5*u+z*u)];
+  const shade=(h,f)=>{const n=parseInt(h.slice(1),16);return `rgb(${(n>>16&255)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`};
+  const poly=(pts,col)=>{g.beginPath();pts.forEach((p,i)=>{const q=P(...p);i?g.lineTo(...q):g.moveTo(...q)});g.closePath();g.fillStyle=col;g.fill();g.stroke()};
+  for(let x=0;x<NX;x++)for(let y=0;y<NY;y++)poly([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]],COL[w.ground.get(x+','+y)]||COL.grass);
+  const list=[]; [w.v,w.out].forEach(m=>m.forEach((t,k)=>{const [x,y,z]=k.split(',').map(Number);list.push([x,y,z,t,k])}));
+  list.sort((a,b)=>(a[1]-a[0]+a[2])-(b[1]-b[0]+b[2]));
+  list.forEach(([x,y,z,t,k])=>{let col=fillOf(COL,w,t,k); if(t==='roof'&&(x+y)%2)col=COL.roof2;
+    if(!w.get(x,y,z+1))poly([[x,y,z+1],[x+1,y,z+1],[x+1,y+1,z+1],[x,y+1,z+1]],col);
+    if(!w.get(x-1,y,z))poly([[x,y,z],[x,y+1,z],[x,y+1,z+1],[x,y,z+1]],shade(col,.78));
+    if(!w.get(x,y+1,z))poly([[x,y+1,z],[x+1,y+1,z],[x+1,y+1,z+1],[x,y+1,z+1]],shade(col,.9));
+  });
+}
+
+/* ---------- materiais e etapas ---------- */
+const tintName=p=>PALETTE[p].f;
+const paintInfo=p=>PAINT[p]||[PALETTE[p].m[0].toUpperCase()+PALETTE[p].m.slice(1),null,'Cor a conferir'];
+const mat=(b,id)=>b.mats.find(m=>m.id===id);
+const rawName=r=>RAW[r][0];
+function stepsOf(b,m){
+  const k=s=>`${b.id}_${m.id}_${s}`;
+  const list=m.get.map(([r,n])=>({key:k(r),icon:RAW[r][1],title:GET[r][0](n),sub:GET[r][1](n)}));
+  list.push({key:k('craft'),icon:m.out||m.icon,title:'Fabricar na bancada',sub:m.craft});
+  if(m.paint){const c=paintInfo(m.paint);list.push({key:k('paint'),icon:c[1],title:'Pintar de '+c[0].toLowerCase(),sub:PAINT[m.paint]?`${c[2].split(' (')[0]} vira tinta, depois Paint Balloon`:'Como obter esta tinta: a conferir no jogo'})}
+  return list.map((s,i)=>({...s,title:`${i+1}. ${s.title}`,done:!!checks[s.key]}));
+}
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const matDone=(b,m)=>stepsOf(b,m).every(s=>s.done);
+const buildDone=b=>b.mats.filter(m=>matDone(b,m)).length;
+function buildPct(b){let a=0,t=0;b.mats.forEach(m=>stepsOf(b,m).forEach(s=>{t++;if(s.done)a++}));return pct(a,t)}
+function interior(b){
+  const t={};
+  b.rooms.forEach(([,items])=>items.forEach(([,,q,r])=>{if(r&&typeof r==='object')for(const k in r)t[k]=(t[k]||0)+r[k]*q}));
+  return t;
+}
+function rawList(b){
+  const map={};
+  b.mats.forEach(m=>m.get.forEach(([r,n])=>(map[r]=map[r]||[]).push({key:`${b.id}_${m.id}_${r}`,n,label:m.name})));
+  const inside=interior(b);
+  for(const r in inside)(map[r]=map[r]||[]).push({key:`${b.id}_int_${r}`,n:inside[r],label:'Móveis de dentro e pátio'});
+  return Object.entries(map).map(([r,uses])=>({r,uses,total:uses.reduce((a,u)=>a+u.n,0),done:uses.reduce((a,u)=>a+(checks[u.key]?u.n:0),0)}));
+}
+function paintList(b){
+  return [...new Set([...Object.keys(PAINT),...b.mats.map(m=>m.paint).filter(Boolean)])].map(p=>{const uses=b.mats.filter(m=>m.paint===p).map(m=>({key:`${b.id}_${m.id}_paint`,label:m.name,n:m.make,unit:m.unit}));return {p,uses,done:uses.filter(u=>checks[u.key]).length}}).filter(x=>x.uses.length);
+}
+
+/* {roof}, {trim}… nos textos viram o nome da cor atual */
+const colorText=(b,s)=>s.replace(/\{(wall|inner|roof|trim|pillar|low)\}/g,(_,k)=>PALETTE[k==='low'?((b.geo.ground.lowwalls[0]||{}).color||'white'):b.look[k]].m);
+
+/* ---------- telas ---------- */
+const bar=p=>`<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><u style="width:${p}%"></u></div>`;
+function nav(b,tab){
+  return `<nav>${[['resumo','Resumo'],['materiais','Materiais'],['plantas','Plantas'],['passos','Passos']].map(([id,t])=>`<a href="#${b.id}-${id}" class="${tab===id?'on':''}"${tab===id?' aria-current="page"':''}><em></em>${t}</a>`).join('')}</nav>`;
+}
+const header=(back,href,title,sub)=>`<header class="hd"><a class="back" href="${href}">‹ ${back}</a><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</header>`;
+
+function home(){
+  const many=BUILDS.length>=3;
+  const to=b=>'#'+b.id+(isDraft(b.id)?'-conferir':'-resumo'), tag=b=>isDraft(b.id)?'<span class="tag">Em conferência</span> ':'';
+  const card=b=>`<a class="card build" href="${to(b)}"><img src="${photo(b)}" alt="${b.name}"><div class="pad">${tag(b)}<b>${b.name}</b><small>${b.size} · ${b.roomsLabel}</small>${bar(buildPct(b))}<small>${buildDone(b)} de ${b.mats.length} materiais prontos</small></div></a>`;
+  const mini=b=>`<a class="card row mini" href="${to(b)}" data-name="${b.name.toLowerCase()}" data-state="${buildPct(b)===100?'pronta':'fazendo'}"><img class="thumb" src="${photo(b)}" alt=""><div class="tx">${tag(b)}<b>${b.name}</b><span>${b.size}</span>${bar(buildPct(b))}</div><i class="chev">›</i></a>`;
+  return `<header class="hd"><button class="out" data-act="sair">Sair</button><h1>Minhas construções</h1><p>${BUILDS.length} ${BUILDS.length===1?'construção guardada':'construções guardadas'}</p></header><main>
+  ${many?`<input id="busca" class="search" type="search" placeholder="Buscar construção…" aria-label="Buscar construção"><div class="chips">${[['todas','Todas'],['fazendo','Construindo'],['pronta','Prontas']].map(([i,t],n)=>`<button class="chip${n?'':' on'}" data-filter="${i}">${t}</button>`).join('')}</div>`:''}
+  ${BUILDS.map(many?mini:card).join('')}
+  <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a></main>`;
+}
+function resumo(b){
+  return `<header class="hero"><a class="back" href="#home">‹ Construções</a><h1>${b.name}</h1><button class="photo" data-zoom="${b.id}"><img src="${photo(b)}" alt="Imagem original da ${b.name}"></button></header><main class="after-hero">
+  <p class="progress-label">${buildDone(b)} de ${b.mats.length} materiais prontos</p>${bar(buildPct(b))}
+  <a class="tile yellow" href="#${b.id}-materiais">Lista de materiais<span>→</span></a>
+  <a class="tile green" href="#${b.id}-plantas">Plantas por camada<span>→</span></a>
+  <a class="tile pink" href="#${b.id}-passos">Passo a passo<span>→</span></a>
+  ${b.rooms.length?`<a class="tile" href="#${b.id}-dentro">Parte de dentro<span>→</span></a>`:''}
+  <a class="tile" href="#${b.id}-conferir">Pedir ajuste<span>✎</span></a>
+  <p class="fine">${b.disclaimer}</p>
+  ${obras[b.id]&&!baseRaw(b.id)?`<button class="btn white" data-act="excluir">${armed==='excluir'?'Toque de novo para excluir':'Excluir construção'}</button>`:''}</main>${nav(b,'resumo')}`;
+}
+function materiais(b){
+  const chips=`<div class="chips">${[['fab','Fabricar'],['col','Coletar'],['pin','Pintar']].map(([i,t])=>`<button class="chip${ui.chip===i?' on':''}" data-chip="${i}" aria-pressed="${ui.chip===i}">${t}</button>`).join('')}</div>`;
+  const card=(open,icon,name,sub,p)=>`<button class="card row" data-open="${open}"><img src="${img(icon)}" alt=""><div class="tx"><b>${name}</b><span>${sub}</span>${bar(p)}</div><i class="chev">›</i></button>`;
+  let cards='';
+  if(ui.chip==='fab')cards=b.mats.map(m=>{const s=stepsOf(b,m);return card('m:'+m.id,m.icon,m.name,`${m.make} ${m.unit}`,pct(s.filter(x=>x.done).length,s.length))}).join('');
+  if(ui.chip==='col')cards=rawList(b).map(x=>card('r:'+x.r,RAW[x.r][1],rawName(x.r),`${x.total} no total`,pct(x.done,x.total))).join('');
+  if(ui.chip==='pin')cards=paintList(b).map(x=>card('p:'+x.p,paintInfo(x.p)[1],'Tinta '+tintName(x.p),x.uses.map(u=>u.label).join(', '),pct(x.done,x.uses.length))).join('');
+  return header(b.name,`#${b.id}-resumo`,'Materiais','Toque em qualquer cartão')+`<main>${chips}${cards}</main>${nav(b,'materiais')}`;
+}
+const layersOf=b=>[['g','Chão'],...Array.from({length:world(b).floors},(_,i)=>[String(i+1),String(i+1)]),['t','Tudo']];
+const layerName=l=>l==='g'?'Chão e área externa':l==='t'?'Tudo visto de cima':'Camada '+l;
+function plantas(b){
+  const modes=`<div class="chips">${[['camada','Por camada'],['fachada','Fachadas'],['3d','3D']].map(([i,t])=>`<button class="chip${ui.plan===i?' on':''}" data-plan="${i}" aria-pressed="${ui.plan===i}">${t}</button>`).join('')}</div>`;
+  const original=(i=0)=>`<figure class="card original"><button class="photo flat" data-zoom="${b.id}" data-photo="${i}"><img src="${photo(b,i)}" alt="Imagem original"></button><figcaption>Imagem original · toque para ampliar e comparar</figcaption></figure>`;
+  const LAYERS=layersOf(b), layer=LAYERS.some(l=>l[0]===ui.layer)?ui.layer:'1';
+  let body='';
+  if(ui.plan==='camada'){
+    const {svg,counts}=planSVG(b,layer), i=LAYERS.findIndex(l=>l[0]===layer);
+    const keys=Object.keys(counts).filter(k=>k!=='tree'), COL=colors(b), sw=k=>{const [t,c]=k.split(':');return c?PALETTE[c].fill:COL[t]};
+    body=`<div class="layers">${LAYERS.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
+    <div class="card plan"><h2>${layerName(layer)}</h2>${svg}
+    ${keys.length?`<ul class="legend">${keys.map(k=>`<li><i style="background:${sw(k)}"></i>${counts[k]} ${legendName(b,k)}</li>`).join('')}</ul>`:''}
+    <p class="fine">1 quadrado = 1 bloco. Linhas mais fortes a cada 5.${+layer>1?' Cinza claro mostra a camada de baixo.':''}</p></div>
+    <div class="pager"><button class="btn white" data-layer="${LAYERS[Math.max(0,i-1)][0]}"${i<=0?' disabled':''}>‹ Anterior</button><button class="btn" data-layer="${LAYERS[Math.min(LAYERS.length-1,i+1)][0]}"${i>=LAYERS.length-1?' disabled':''}>Próxima ›</button></div>`;
+  }else if(ui.plan==='fachada'){
+    let tw=0,td=0; const COL=colors(b); let shown=0;
+    body=b.facades.map(f=>{const r=facadeSVG(b,f);tw+=r.win;td+=r.door;const ref=b.photos.length>1&&f.photo!==shown?original(shown=f.photo):'';return ref+`<div class="card plan"><h2>${f.name}</h2>${r.svg}<ul class="legend"><li><i style="background:${COL.win}"></i>${r.win} janelas</li>${r.door?`<li><i style="background:${COL.door}"></i>${r.door} ${r.door===1?'porta':'portas'}</li>`:''}</ul></div>`}).join('');
+    body=`<div class="total">Total por fora: <b>${tw} blocos de janela</b> e <b>${td} ${td===1?'porta':'portas'}</b></div>`+body+`<p class="fine">Os números à esquerda são as camadas. Cinza é parede escondida por outro volume.</p>`;
+  }else{
+    body=`<div class="card plan"><h2>Vista pela frente, à esquerda</h2><canvas id="iso" aria-label="Modelo 3D em blocos"></canvas><p class="fine">Versão simplificada: volumes e cores.</p></div>`;
+  }
+  return header(b.name,`#${b.id}-resumo`,'Plantas','Compare com a imagem original')+`<main>${original()}${modes}${body}
+  ${b.tip?`<p class="tip">${b.tip}</p>`:''}</main>${nav(b,'plantas')}`;
+}
+function passos(b){
+  const keys=b.steps.map((_,i)=>`${b.id}_passo_${i+1}`), n=keys.filter(k=>checks[k]).length;
+  return header(b.name,`#${b.id}-resumo`,'Passo a passo',`${n} de ${keys.length} passos feitos`)+`<main>${b.steps.map(([t,d,go],i)=>{const k=keys[i],on=!!checks[k];
+    const link=go==='d'?`<a class="more" href="#${b.id}-dentro">Ver os móveis ›</a>`:go?`<button class="more" data-go="${go}">Ver planta ›</button>`:'';
+    return `<div class="card step${on?' done':''}"><div class="num">${i+1}</div><div class="tx"><b>${t}</b><p>${colorText(b,d)}</p>${link}</div><button class="ck${on?' on':''}" data-check="${k}" aria-pressed="${on}" aria-label="Marcar passo ${i+1}">✓</button></div>`}).join('')}</main>${nav(b,'passos')}`;
+}
+function dentro(b){
+  const rooms=b.rooms.map(([room,items])=>`<h2 class="sec">${room}</h2><div class="card list">${items.map(([ic,n,q,r])=>{
+    const m=r==='unknown'?'A conferir: item fora do catálogo':r==='exp'?'Requer o Expansion Pass; receita não conferida':!r?'Sem receita conferida':Object.entries(r).map(([k,a])=>`${a*q} ${rawName(k)}`).join(', ');
+    return `<div class="item"><img src="${img(ic)}" alt=""><div class="tx"><b>${n}</b><span>${m}</span></div><strong>×${q}</strong></div>`}).join('')}</div>`).join('');
+  return header(b.name,`#${b.id}-resumo`,'Parte de dentro',b.roomsNote)+`<main>${b.source?`<a class="tile" href="${b.source.url}" target="_blank" rel="noopener noreferrer">Fotos e vídeo de ${b.source.label}<span>↗</span></a>`:''}${rooms}
+  <p class="fine">O total de materiais dos móveis está em Materiais, na aba Coletar.</p></main>${nav(b,'resumo')}`;
+}
+
+function drawnText(b,c){
+  const n=plasterCounts(b,c), p=[n.wall&&`${n.wall} nas paredes`,n.inner&&`${n.inner} nas divisórias`,n.low&&`${n.low} no muro`].filter(Boolean);
+  return p.join(', ')||'0 blocos';
+}
+
+/* ---------- painel (sheet) ---------- */
+let open=null;
+const node=(s,last,dis)=>`<button class="node${last?' last':''}" data-check="${s.key}" aria-pressed="${s.done}"><span class="ic${s.done?' on':''}"><img src="${img(s.icon)}" alt=""></span><span class="tx"><b>${s.title}</b><span>${s.sub}</span></span><span class="ck${s.done?' on':''}">✓</span></button>`;
+const io=(ins,outs)=>`<div class="card recipe"><div class="ins">${ins.map(([i,t])=>`<figure><img src="${img(i)}" alt=""><figcaption>${t}</figcaption></figure>`).join('')}</div><span class="arrow">→</span><div class="ins">${outs.map(([i,t])=>`<figure><img src="${img(i)}" alt=""><figcaption>${t}</figcaption></figure>`).join('')}</div></div>`;
+function sheetHTML(b){
+  const [type,id]=open.split(':'); let title,sub,p,body='';
+  if(type==='m'){
+    const m=mat(b,id), s=stepsOf(b,m), done=s.filter(x=>x.done).length, next=s.findIndex(x=>!x.done);
+    title=m.name; sub=`${m.make} ${m.unit} · ${done} de ${s.length} etapas prontas`; p=pct(done,s.length);
+    body=s.map((x,i)=>node(x,i===s.length-1)).join('')+io(m.get.map(([r,n])=>[RAW[r][1],`${n} ${rawName(r)}`]),[[m.icon,`${m.make} ${m.unit}`]]);
+    if(m.calc==='win'){const rows=b.facades.map(f=>[f.name,facadeData(b,f).win]);const t=rows.reduce((a,r)=>a+r[1],0);
+      body+=`<div class="card where"><h3>Onde vai cada bloco (${t} no total)</h3>${rows.map(([n,v])=>`<div><span>${n}</span><b>${v}</b></div>`).join('')}<p class="fine">Fabricando ${m.make}, sobram ${m.make-t}.</p><button class="more" data-go="f">Ver nas fachadas ›</button></div>`}
+    body+=`<p class="note"><b>${m.desc}.</b> ${m.use}.${m.calc==='wall'?` O desenho usa ${drawnText(b,m.paint||b.look.wall)}; o resto é folga.`:''} ${m.note||''}</p>`;
+    body+=next<0?`<button class="btn white" data-uncheck="${s.map(x=>x.key).join(' ')}">Desmarcar tudo</button>`:`<button class="btn" data-check="${s[next].key}">Concluir etapa ${next+1}</button>`;
+  }else if(type==='r'){
+    const x=rawList(b).find(q=>q.r===id); title=rawName(id); sub=`${x.total} no total · ${x.done} já separados`; p=pct(x.done,x.total);
+    body=`<div class="card how"><img src="${img(RAW[id][1])}" alt=""><p><b>Como conseguir</b>${RAW[id][2]}</p></div><h3>Para que vai usar</h3>`+x.uses.map((u,i)=>node({key:u.key,icon:RAW[id][1],title:`${u.n} ${rawName(id)}`,sub:u.label,done:!!checks[u.key]},i===x.uses.length-1)).join('');
+    if(id==='glass')body+=`<p class="note">Para isso, junte <b>${x.total} de areia</b> (ou Volcanic ash, ou Sandstone).</p>`;
+    if(id==='lumber')body+=`<p class="note">Para isso, junte <b>${Math.ceil(x.total/5)} Small logs</b>.</p>`;
+  }else{
+    const x=paintList(b).find(q=>q.p===id), c=paintInfo(id); title='Tinta '+tintName(id); sub=`${x.done} de ${x.uses.length} itens pintados`; p=pct(x.done,x.uses.length);
+    body=`<div class="card how"><img src="${img(c[1])}" alt=""><p><b>${c[2]}</b>${PAINT[id]?'Libere o Smearguru (Bleak Beach). Um Pokémon com Crush transforma a fruta em tinta. Depois faça Paint Balloons na bancada. Teste em um bloco antes.':'Ainda não conferimos como obter esta tinta. Confira no jogo.'}</p></div><h3>O que pintar</h3>`+x.uses.map((u,i)=>node({key:u.key,icon:mat(b,u.key.split('_')[1]).icon,title:u.label,sub:`${u.n} ${u.unit}`,done:!!checks[u.key]},i===x.uses.length-1)).join('');
+  }
+  return `<div class="backdrop" data-close></div><div class="panel" role="dialog" aria-modal="true" aria-label="${title}"><div class="grab"></div><div class="ph"><div><h2>${title}</h2><small>${sub}</small></div><button class="x" data-close aria-label="Fechar">✕</button></div>${bar(p)}${body}</div>`;
+}
+
+/* ---------- rota e eventos ---------- */
+function current(){
+  const [id,tab]=location.hash.slice(1).split('-');
+  const b=BUILDS.find(x=>x.id===id);
+  return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'?'nova':'home'};
+}
+function render(){
+  if(!started)return;
+  const {b,tab}=current();
+  app.innerHTML=!b?(tab==='nova'?nova():home()):({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
+  const cv=document.getElementById('iso'); if(cv)draw3D(b,cv);
+  if(open&&b){const old=sheet.querySelector('.panel'), top=old?old.scrollTop:0; sheet.innerHTML=sheetHTML(b); sheet.hidden=false; sheet.querySelector('.panel').scrollTop=top; if(old)sheet.classList.add('still')}
+  else{sheet.hidden=true;sheet.innerHTML='';sheet.classList.remove('still')}
+  document.body.style.overflow=(open&&b)?'hidden':'';
+}
+window.addEventListener('hashchange',()=>{open=null;resetStudio();zoom.hidden=true;render();window.scrollTo(0,0)});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-open],[data-close],[data-check],[data-uncheck],[data-chip],[data-plan],[data-layer],[data-go],[data-zoom],[data-filter]');
+  if(!t)return; const d=t.dataset, {b}=current();
+  if('open' in d){open=d.open;render()}
+  else if('close' in d){open=null;render()}
+  else if('check' in d){setCheck([d.check],!checks[d.check])}
+  else if('uncheck' in d){setCheck(d.uncheck.split(' '),false)}
+  else if('chip' in d){ui.chip=d.chip;saveLocal();render()}
+  else if('plan' in d){ui.plan=d.plan;saveLocal();render()}
+  else if('layer' in d){ui.layer=d.layer;saveLocal();render()}
+  else if('go' in d){open=null; if(d.go==='f')ui.plan='fachada'; else{ui.plan='camada';ui.layer=d.go} saveLocal(); const h='#'+b.id+'-plantas'; if(location.hash===h){render();window.scrollTo(0,0)}else location.hash=h}
+  else if('zoom' in d){const x=BUILDS.find(q=>q.id===d.zoom); if(!x){zoom.hidden=true;return}
+    zoom.innerHTML=`<button class="x" data-zoom="" aria-label="Fechar imagem">✕</button><div class="scroll"><img src="${photo(x,+d.photo||0)}" alt="Imagem original ampliada"></div><p>Arraste para os lados</p>`; zoom.hidden=false}
+  else if('filter' in d){document.querySelectorAll('[data-filter]').forEach(c=>c.classList.toggle('on',c===t));filter()}
+});
+function filter(){
+  const q=(document.getElementById('busca')?.value||'').toLowerCase(), f=document.querySelector('[data-filter].on')?.dataset.filter||'todas';
+  document.querySelectorAll('.mini').forEach(c=>c.hidden=!(c.dataset.name.includes(q)&&(f==='todas'||c.dataset.state===f)));
+}
+document.addEventListener('input',e=>{if(e.target.id==='busca')filter()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){open=null;zoom.hidden=true;render()}});
+function startApp(){started=true;reload();render()}
