@@ -106,17 +106,34 @@ const pct=(a,b)=>b?Math.round(a/b*100):0;
 const matDone=(b,m)=>stepsOf(b,m).every(s=>s.done);
 const buildDone=b=>b.mats.filter(m=>matDone(b,m)).length;
 function buildPct(b){let a=0,t=0;b.mats.forEach(m=>stepsOf(b,m).forEach(s=>{t++;if(s.done)a++}));return pct(a,t)}
+/* móveis da parte de dentro: as mesmas etapas dos blocos, mais colocar no lugar */
+const hasRecipe=r=>!!r&&typeof r==='object';
+const recipeNote=r=>r==='unknown'?'A conferir: item fora do catálogo':r==='exp'?'Requer o Expansion Pass; receita não conferida':'Sem receita conferida';
+const itemsOf=b=>b.rooms.flatMap(([room,items])=>items.map(([icon,name,q,recipe,key])=>({room,icon,name,q,recipe,key})));
+function itemSteps(it){
+  const {icon,q,recipe,key,room}=it, use=hasRecipe(recipe)?Object.entries(recipe):[];
+  const list=use.map(([r,n])=>({key:`${key}_${r}`,icon:RAW[r][1],title:GET[r][0](n*q),sub:GET[r][1](n*q)}));
+  if(use.length)list.push({key:key+'_craft',icon,title:'Fabricar na bancada',sub:`${use.map(([r,n])=>`${n} ${rawName(r)}`).join(' + ')} para cada`});
+  else list.push({key:key+'_craft',icon,title:'Conseguir o item',sub:recipeNote(recipe)});
+  list.push({key:key+'_place',icon:'floorw',title:'Colocar no lugar',sub:room});
+  return list.map((s,i)=>({...s,title:`${i+1}. ${s.title}`,done:!!checks[s.key]}));
+}
+const itemDone=it=>itemSteps(it).every(s=>s.done);
+/* material dos móveis: soma e marcas saem das etapas de cada móvel */
 function interior(b){
   const t={};
-  b.rooms.forEach(([,items])=>items.forEach(([,,q,r])=>{if(r&&typeof r==='object')for(const k in r)t[k]=(t[k]||0)+r[k]*q}));
+  itemsOf(b).forEach(({q,recipe,key})=>{if(hasRecipe(recipe))for(const r in recipe){
+    const u=t[r]=t[r]||{keys:[],n:0,got:0}, n=recipe[r]*q, k=`${key}_${r}`;
+    u.keys.push(k); u.n+=n; if(checks[k])u.got+=n;
+  }});
   return t;
 }
 function rawList(b){
   const map={};
-  b.mats.forEach(m=>m.get.forEach(([r,n])=>(map[r]=map[r]||[]).push({key:`${b.id}_${m.id}_${r}`,n,label:m.name})));
+  b.mats.forEach(m=>m.get.forEach(([r,n])=>{const key=`${b.id}_${m.id}_${r}`;(map[r]=map[r]||[]).push({key,n,got:checks[key]?n:0,label:m.name})}));
   const inside=interior(b);
-  for(const r in inside)(map[r]=map[r]||[]).push({key:`${b.id}_int_${r}`,n:inside[r],label:'Móveis de dentro e pátio'});
-  return Object.entries(map).map(([r,uses])=>({r,uses,total:uses.reduce((a,u)=>a+u.n,0),done:uses.reduce((a,u)=>a+(checks[u.key]?u.n:0),0)}));
+  for(const r in inside){const {keys,n,got}=inside[r];(map[r]=map[r]||[]).push({key:keys.join(' '),n,got,label:'Móveis de dentro e pátio'+(got&&got<n?` · ${got} já separados`:'')})}
+  return Object.entries(map).map(([r,uses])=>({r,uses,total:uses.reduce((a,u)=>a+u.n,0),done:uses.reduce((a,u)=>a+u.got,0)}));
 }
 function paintList(b){
   return [...new Set([...Object.keys(PAINT),...b.mats.map(m=>m.paint).filter(Boolean)])].map(p=>{const uses=b.mats.filter(m=>m.paint===p).map(m=>({key:`${b.id}_${m.id}_paint`,label:m.name,n:m.make,unit:m.unit}));return {p,uses,done:uses.filter(u=>checks[u.key]).length}}).filter(x=>x.uses.length);
@@ -194,11 +211,16 @@ function passos(b){
     return `<div class="card step${on?' done':''}"><div class="num">${i+1}</div><div class="tx"><b>${t}</b><p>${colorText(b,d)}</p>${link}</div><button class="ck${on?' on':''}" data-check="${k}" aria-pressed="${on}" aria-label="Marcar passo ${i+1}">✓</button></div>`}).join('')}</main>${nav(b,'passos')}`;
 }
 function dentro(b){
-  const rooms=b.rooms.map(([room,items])=>`<h2 class="sec">${room}</h2><div class="card list">${items.map(([ic,n,q,r])=>{
-    const m=r==='unknown'?'A conferir: item fora do catálogo':r==='exp'?'Requer o Expansion Pass; receita não conferida':!r?'Sem receita conferida':Object.entries(r).map(([k,a])=>`${a*q} ${rawName(k)}`).join(', ');
-    return `<div class="item"><img src="${img(ic)}" alt=""><div class="tx"><b>${n}</b><span>${m}</span></div><strong>×${q}</strong></div>`}).join('')}</div>`).join('');
-  return header(b.name,`#${b.id}-resumo`,'Parte de dentro',b.roomsNote)+`<main>${b.source?`<a class="tile" href="${b.source.url}" target="_blank" rel="noopener noreferrer">Fotos e vídeo de ${b.source.label}<span>↗</span></a>`:''}${rooms}
-  <p class="fine">O total de materiais dos móveis está em Materiais, na aba Coletar.</p></main>${nav(b,'resumo')}`;
+  const all=itemsOf(b), ready=all.filter(itemDone).length;
+  const row=it=>{
+    const s=itemSteps(it), done=s.filter(x=>x.done).length, on=done===s.length;
+    const m=hasRecipe(it.recipe)?Object.entries(it.recipe).map(([k,a])=>`${a*it.q} ${rawName(k)}`).join(', '):recipeNote(it.recipe);
+    return `<div class="item"><button class="it" data-open="i:${it.key}"><img src="${img(it.icon)}" alt=""><span class="tx"><b>${it.name}</b><span>${m}</span>${done&&!on?`<span class="part">${done} de ${s.length} etapas prontas</span>`:''}</span><strong>×${it.q}</strong></button><button class="ck${on?' on':''}" data-check="${s.map(x=>x.key).join(' ')}" aria-pressed="${on}" aria-label="Marcar ${it.name} como pronto">✓</button></div>`;
+  };
+  let at=0;
+  const rooms=b.rooms.map(([room,items])=>`<h2 class="sec">${room}</h2><div class="card list">${items.map(()=>row(all[at++])).join('')}</div>`).join('');
+  return header(b.name,`#${b.id}-resumo`,'Parte de dentro',b.roomsNote)+`<main>${all.length?`<p class="progress-label">${ready} de ${all.length} itens prontos</p>${bar(pct(ready,all.length))}`:''}${b.source?`<a class="tile" href="${b.source.url}" target="_blank" rel="noopener noreferrer">Fotos e vídeo de ${b.source.label}<span>↗</span></a>`:''}${rooms}
+  <p class="fine">Toque num item para ver as etapas. O total de materiais está em Materiais, na aba Coletar, e as marcas valem nos dois lugares.</p></main>${nav(b,'resumo')}`;
 }
 
 function drawnText(b,c){
@@ -220,9 +242,14 @@ function sheetHTML(b){
       body+=`<div class="card where"><h3>Onde vai cada bloco (${t} no total)</h3>${rows.map(([n,v])=>`<div><span>${n}</span><b>${v}</b></div>`).join('')}<p class="fine">Fabricando ${m.make}, sobram ${m.make-t}.</p><button class="more" data-go="f">Ver nas fachadas ›</button></div>`}
     body+=`<p class="note"><b>${m.desc}.</b> ${m.use}.${m.calc==='wall'?` O desenho usa ${drawnText(b,m.paint||b.look.wall)}; o resto é folga.`:''} ${m.note||''}</p>`;
     body+=next<0?`<button class="btn white" data-uncheck="${s.map(x=>x.key).join(' ')}">Desmarcar tudo</button>`:`<button class="btn" data-check="${s[next].key}">Concluir etapa ${next+1}</button>`;
+  }else if(type==='i'){
+    const it=itemsOf(b).find(x=>x.key===id), s=itemSteps(it), done=s.filter(x=>x.done).length, next=s.findIndex(x=>!x.done), un=`${it.q} ${it.q===1?'unidade':'unidades'}`;
+    title=it.name; sub=`${un} · ${done} de ${s.length} etapas prontas`; p=pct(done,s.length);
+    body=s.map((x,i)=>node(x,i===s.length-1)).join('')+(hasRecipe(it.recipe)?io(Object.entries(it.recipe).map(([r,n])=>[RAW[r][1],`${n*it.q} ${rawName(r)}`]),[[it.icon,un]]):'');
+    body+=next<0?`<button class="btn white" data-uncheck="${s.map(x=>x.key).join(' ')}">Desmarcar tudo</button>`:`<button class="btn" data-check="${s[next].key}">Concluir etapa ${next+1}</button>`;
   }else if(type==='r'){
     const x=rawList(b).find(q=>q.r===id); title=rawName(id); sub=`${x.total} no total · ${x.done} já separados`; p=pct(x.done,x.total);
-    body=`<div class="card how"><img src="${img(RAW[id][1])}" alt=""><p><b>Como conseguir</b>${RAW[id][2]}</p></div><h3>Para que vai usar</h3>`+x.uses.map((u,i)=>node({key:u.key,icon:RAW[id][1],title:`${u.n} ${rawName(id)}`,sub:u.label,done:!!checks[u.key]},i===x.uses.length-1)).join('');
+    body=`<div class="card how"><img src="${img(RAW[id][1])}" alt=""><p><b>Como conseguir</b>${RAW[id][2]}</p></div><h3>Para que vai usar</h3>`+x.uses.map((u,i)=>node({key:u.key,icon:RAW[id][1],title:`${u.n} ${rawName(id)}`,sub:u.label,done:u.got===u.n},i===x.uses.length-1)).join('');
     if(id==='glass')body+=`<p class="note">Para isso, junte <b>${x.total} de areia</b> (ou Volcanic ash, ou Sandstone).</p>`;
     if(id==='lumber')body+=`<p class="note">Para isso, junte <b>${Math.ceil(x.total/5)} Small logs</b>.</p>`;
   }else{
@@ -253,7 +280,7 @@ document.addEventListener('click',e=>{
   if(!t)return; const d=t.dataset, {b}=current();
   if('open' in d){open=d.open;render()}
   else if('close' in d){open=null;render()}
-  else if('check' in d){setCheck([d.check],!checks[d.check])}
+  else if('check' in d){const keys=d.check.split(' ');setCheck(keys,!keys.every(k=>checks[k]))}
   else if('uncheck' in d){setCheck(d.uncheck.split(' '),false)}
   else if('chip' in d){ui.chip=d.chip;saveLocal();render()}
   else if('plan' in d){ui.plan=d.plan;saveLocal();render()}

@@ -25,6 +25,7 @@ const O = (db, uid = 'ana', id = 'obraabc123') => doc(db, 'users', uid, 'obras',
 const F = (db, n = '0', uid = 'ana') => doc(db, 'users', uid, 'obras', 'obraabc123', 'fotos', n);
 const P = (db, uid = 'ana') => doc(db, 'users', uid, 'estado', 'progresso');
 
+const marcas = n => Object.fromEntries(Array.from({ length: n }, (_, i) => ['m' + i, true]));
 const casos = [
   ['sem login não lê', () => assertFails(getDoc(P(anon)))],
   ['sem login não escreve', () => assertFails(setDoc(O(anon), obra()))],
@@ -36,6 +37,8 @@ const casos = [
   ['não lista os e-mails', () => assertFails(getDocs(collection(ana, 'allow')))],
   ['ninguém se adiciona à lista', () => assertFails(setDoc(doc(fora, 'allow', 'estranho@exemplo.com'), { ok: true }))],
   ['guarda o progresso', () => assertSucceeds(setDoc(P(ana), { marcas: { a: true } }, { merge: true }))],
+  ['progresso com muitas marcas', () => assertSucceeds(setDoc(P(ana), { marcas: marcas(4000) }))],
+  ['progresso tem limite de marcas', () => assertFails(setDoc(P(ana), { marcas: marcas(9001) }))],
   ['progresso sem campo extra', () => assertFails(setDoc(P(ana), { marcas: {}, x: 1 }))],
   ['outra pessoa não lê o progresso', () => assertFails(getDoc(P(bia)))],
   ['outra pessoa não escreve', () => assertFails(setDoc(O(bia), obra()))],

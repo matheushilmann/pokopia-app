@@ -158,11 +158,14 @@ function normalize(r){
     look:{wall:colorId(L.wall,'white'),inner:colorId(L.inner,colorId(L.wall,'white')),roof:colorId(L.roof,'blue'),trim:colorId(L.trim,'white'),pillar:colorId(L.pillar,'white')},
     tip:txt(r.tip,500),roomsNote:txt(r.roomsNote,120),
     disclaimer:txt(r.disclaimer,300)||'Medidas e quantidades são estimativas feitas pelas imagens.'};
+  /* a marca de cada móvel usa cômodo + item + quantidade: se um ajuste muda a
+     quantidade, o móvel volta a ficar pendente; se o ajuste é desfeito, a marca volta */
+  const seen={}, itemKey=(room,item,q)=>{const k=`${id}_in_${slug(room).slice(0,16)}-${slug(item).slice(0,16)}-${q}`;seen[k]=(seen[k]||0)+1;return seen[k]>1?`${k}-${seen[k]}`:k};
   b.rooms=list(r.rooms,20).map(room=>Array.isArray(room)?[txt(room[0],80),list(room[1],60).map(e=>{
     if(!Array.isArray(e))return null;
-    const [item,q,label]=e, qty=int(q,1,999,1);
-    if(own(ITEMS,item)){const [name,icon,recipe]=ITEMS[item];return [icon,txt(label,80)||name,qty,recipe]}
-    return ['unknown',txt(label,80)||txt(item,80)||'Item sem nome',qty,'unknown'];
+    const [item,q,label]=e, qty=int(q,1,999,1), key=itemKey(room[0],item,qty);
+    if(own(ITEMS,item)){const [name,icon,recipe]=ITEMS[item];return [icon,txt(label,80)||name,qty,recipe,key]}
+    return ['unknown',txt(label,80)||txt(item,80)||'Item sem nome',qty,'unknown',key];
   }).filter(Boolean)]:null).filter(Boolean);
   b.roomsLabel=b.roomsLabel||`${b.rooms.length} ${b.rooms.length===1?'cômodo':'cômodos'}`;
   const ids=new Set();

@@ -26,7 +26,15 @@ const GET={
   stone:[n=>`Coletar ${n} Stone`,()=>'Do chão ou com Rock Smash'],
   lumber:[n=>`Preparar ${n} Lumber`,n=>`${Math.ceil(n/5)} Small logs num Pokémon com Chop`],
   glass:[n=>`Fundir ${n} Glass`,n=>`${n} areia (Sand) na fornalha`],
-  ingot:[n=>`Fundir ${n} Iron ingot`,n=>`${n} Iron ore na fornalha`]
+  ingot:[n=>`Fundir ${n} Iron ingot`,n=>`${n} Iron ore na fornalha`],
+  twine:[n=>`Juntar ${n} Twine`,()=>'Do lixo de tecido ou com Pokémon do tipo Bug'],
+  paper:[n=>`Preparar ${n} Paper`,()=>'Wastepaper num Pokémon com Recycle'],
+  waste:[n=>`Juntar ${n} Wastepaper`,()=>'Em Sparkling Skylands e Palette Town'],
+  pm:[n=>`Fundir ${n} Pokémetal`,()=>'Pokémetal fragments na fornalha'],
+  fluff:[n=>`Juntar ${n} Fluff`,()=>'Na loja ou com Pokémon com Litter'],
+  bsand:[n=>`Coletar ${n} Beach sand`,()=>'Nas praias'],
+  copper:[n=>`Fundir ${n} Copper ingot`,()=>'Copper ore na fornalha'],
+  gold:[n=>`Fundir ${n} Gold ingot`,()=>'Gold ore na fornalha']
 };
 /* blocos que se fabricam. per: material gasto a cada lote de `yield` unidades */
 const PC='Receita na loja do PC em ';
