@@ -9,80 +9,39 @@ const colors=Object.entries(PALETTE).map(([id,c])=>`${id} (${c.m})`).join(', ');
 const items=Object.entries(ITEMS).map(([id,v])=>`${id} = ${v[0]}`).join('; ');
 const MODEL='gemini-3.8-flash';
 
-const BUILDING=`    construcao?(object):
-      nome: string
-      terreno(object):
-        largura: integer
-        profundidade: integer
-      cores(object):
-        paredes: string
-        divisorias: string
-        telhado: string
-        janelas_portas: string
-        colunas: string
-      volumes(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        altura: integer
-      divisorias(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        altura: integer
-      telhados(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        camada: integer
-      beirais(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        camada: integer
-      colunas(array):
-        x: integer
-        y: integer
-      altura_colunas: integer
-      aberturas(array):
-        tipo: string
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        z0: integer
-        z1: integer
-      pisos(array):
-        tipo: string
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-      muros(array):
-        y: integer
-        x0: integer
-        x1: integer
-        altura: integer
-        cor: string
-      cercas(array):
-        y: integer
-        x0: integer
-        x1: integer
-      arvores(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-      comodos(array):
-        nome: string
-        itens(array):
-          item: string
-          quantidade: integer
-          rotulo: string`;
+/* O Firebase só aceita o formato OpenAPI no esquema dos modelos
+   (type, properties, items, required), então ele é montado aqui e escrito em YAML. */
+const texto={type:'string'}, inteiro={type:'integer'};
+const campos=(nomes,tipo)=>Object.fromEntries(nomes.split(' ').map(n=>[n,tipo]));
+const objeto=(props,obrigatorios=Object.keys(props))=>({type:'object',properties:props,required:obrigatorios});
+const lista=props=>({type:'array',items:objeto(props)});
+const retangulo=campos('x0 x1 y0 y1',inteiro);
+
+const BUILDING=objeto({
+  nome:texto,
+  terreno:objeto(campos('largura profundidade',inteiro)),
+  cores:objeto(campos('paredes divisorias telhado janelas_portas colunas',texto)),
+  volumes:lista({...retangulo,altura:inteiro}),
+  divisorias:lista({...retangulo,altura:inteiro}),
+  telhados:lista({...retangulo,camada:inteiro}),
+  beirais:lista({...retangulo,camada:inteiro}),
+  colunas:lista(campos('x y',inteiro)),
+  altura_colunas:inteiro,
+  aberturas:lista({tipo:texto,...retangulo,...campos('z0 z1',inteiro)}),
+  pisos:lista({tipo:texto,...retangulo}),
+  muros:lista({...campos('y x0 x1 altura',inteiro),cor:texto}),
+  cercas:lista(campos('y x0 x1',inteiro)),
+  arvores:lista(retangulo),
+  comodos:lista({nome:texto,itens:lista({item:texto,quantidade:inteiro,rotulo:texto})})
+});
+
+/* "y" vai entre aspas porque alguns leitores de YAML o entendem como "sim" */
+const chave=k=>k==='y'?"'y'":k;
+const yaml=(valor,recuo)=>Object.entries(valor).map(([k,v])=>{
+  const linha=' '.repeat(recuo)+chave(k)+':';
+  if(Array.isArray(v))return `${linha} [${v.map(chave).join(', ')}]`;
+  return typeof v==='object'?`${linha}\n${yaml(v,recuo+2)}`:`${linha} ${v}`;
+}).join('\n');
 
 const GEOMETRY=`Como descrever a construção (grade de blocos, 1 quadrado = 1 bloco):
 - x vai da esquerda para a direita, y vai dos fundos para a rua, camada/z começa em 0 (térreo).
@@ -97,7 +56,7 @@ const GEOMETRY=`Como descrever a construção (grade de blocos, 1 quadrado = 1 b
 Cores permitidas (use só o id em inglês): ${colors}.
 Itens conhecidos: ${items}.`;
 
-const head=(input)=>`---
+const head=(input,extras={})=>`---
 model: '${MODEL}'
 config:
   temperature: 0.2
@@ -107,7 +66,8 @@ ${input}
 output:
   format: json
   schema:
-    recusa: string`;
+${yaml(objeto({recusa:texto,...extras,construcao:BUILDING},['recusa']),4)}
+---`;
 const images=`    imagens?(array, fotos e quadros de video):
       type: object
       properties:
@@ -118,9 +78,7 @@ const loop=`{{#each imagens}}
 {{/each}}`;
 
 const analisar={
- front:`${head(images)}
-${BUILDING}
----`,
+ front:head(images),
  body:`{{role "system"}}
 Você transforma imagens do jogo Pokémon Pokopia na planta de uma construção.
 Regras:
@@ -136,14 +94,9 @@ Monte a planta da construção que aparece nestas imagens.
 ${loop}`
 };
 const ajustar={
- front:`${head(`    pedido?: string
+ front:head(`    pedido?: string
     planta: string
-${images}`)}
-    pintar?(array):
-      parte: string
-      cor: string
-${BUILDING}
----`,
+${images}`,{pintar:lista(campos('parte cor',texto))}),
  body:`{{role "system"}}
 Você ajusta a planta de uma construção do jogo Pokémon Pokopia. Você não conversa e não responde perguntas.
 Regras:

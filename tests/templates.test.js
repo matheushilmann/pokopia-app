@@ -6,11 +6,23 @@ import assert from 'node:assert';
 import { Dotprompt } from 'dotprompt';
 
 const dp = new Dotprompt();
+
+/* O servidor do Firebase recusa o modelo se o esquema não for OpenAPI completo
+   ou se exigir um campo que não foi declarado. */
+function conferir(s, onde) {
+  assert.ok(['object', 'array', 'string', 'integer'].includes(s?.type), `${onde}: falta "type"`);
+  if (s.type === 'array') conferir(s.items, `${onde}[]`);
+  if (s.type !== 'object') return;
+  for (const nome of s.required || []) assert.ok(nome in s.properties, `${onde}: "${nome}" é exigido e não existe`);
+  for (const [nome, filho] of Object.entries(s.properties)) conferir(filho, `${onde}.${nome}`);
+}
 for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1']) {
   const front = fs.readFileSync(`templates/${id}.configuracao.txt`, 'utf8').replace(/input:[\s\S]*?(?=output:)/, '');
   const body = fs.readFileSync(`templates/${id}.comando.txt`, 'utf8');
   const out = await dp.render(front + body, { input: { pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
   const s = out.output.schema;
+  conferir(s, id);
+  assert.equal(s.properties.construcao.required.length, 15);
   assert.equal(out.model, 'gemini-3.8-flash');
   assert.deepEqual(s.required, ['recusa']);
   assert.ok(s.properties.construcao.properties.comodos.items.properties.itens);

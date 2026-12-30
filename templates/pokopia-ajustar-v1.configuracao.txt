@@ -14,82 +14,221 @@ input:
 output:
   format: json
   schema:
-    recusa: string
-    pintar?(array):
-      parte: string
-      cor: string
-    construcao?(object):
-      nome: string
-      terreno(object):
-        largura: integer
-        profundidade: integer
-      cores(object):
-        paredes: string
-        divisorias: string
-        telhado: string
-        janelas_portas: string
-        colunas: string
-      volumes(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        altura: integer
-      divisorias(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        altura: integer
-      telhados(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        camada: integer
-      beirais(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        camada: integer
-      colunas(array):
-        x: integer
-        y: integer
-      altura_colunas: integer
-      aberturas(array):
-        tipo: string
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-        z0: integer
-        z1: integer
-      pisos(array):
-        tipo: string
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-      muros(array):
-        y: integer
-        x0: integer
-        x1: integer
-        altura: integer
-        cor: string
-      cercas(array):
-        y: integer
-        x0: integer
-        x1: integer
-      arvores(array):
-        x0: integer
-        x1: integer
-        y0: integer
-        y1: integer
-      comodos(array):
-        nome: string
-        itens(array):
-          item: string
-          quantidade: integer
-          rotulo: string
+    type: object
+    properties:
+      recusa:
+        type: string
+      pintar:
+        type: array
+        items:
+          type: object
+          properties:
+            parte:
+              type: string
+            cor:
+              type: string
+          required: [parte, cor]
+      construcao:
+        type: object
+        properties:
+          nome:
+            type: string
+          terreno:
+            type: object
+            properties:
+              largura:
+                type: integer
+              profundidade:
+                type: integer
+            required: [largura, profundidade]
+          cores:
+            type: object
+            properties:
+              paredes:
+                type: string
+              divisorias:
+                type: string
+              telhado:
+                type: string
+              janelas_portas:
+                type: string
+              colunas:
+                type: string
+            required: [paredes, divisorias, telhado, janelas_portas, colunas]
+          volumes:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                altura:
+                  type: integer
+              required: [x0, x1, y0, y1, altura]
+          divisorias:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                altura:
+                  type: integer
+              required: [x0, x1, y0, y1, altura]
+          telhados:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                camada:
+                  type: integer
+              required: [x0, x1, y0, y1, camada]
+          beirais:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                camada:
+                  type: integer
+              required: [x0, x1, y0, y1, camada]
+          colunas:
+            type: array
+            items:
+              type: object
+              properties:
+                x:
+                  type: integer
+                'y':
+                  type: integer
+              required: [x, 'y']
+          altura_colunas:
+            type: integer
+          aberturas:
+            type: array
+            items:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                z0:
+                  type: integer
+                z1:
+                  type: integer
+              required: [tipo, x0, x1, y0, y1, z0, z1]
+          pisos:
+            type: array
+            items:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+              required: [tipo, x0, x1, y0, y1]
+          muros:
+            type: array
+            items:
+              type: object
+              properties:
+                'y':
+                  type: integer
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                altura:
+                  type: integer
+                cor:
+                  type: string
+              required: ['y', x0, x1, altura, cor]
+          cercas:
+            type: array
+            items:
+              type: object
+              properties:
+                'y':
+                  type: integer
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+              required: ['y', x0, x1]
+          arvores:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+              required: [x0, x1, y0, y1]
+          comodos:
+            type: array
+            items:
+              type: object
+              properties:
+                nome:
+                  type: string
+                itens:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      item:
+                        type: string
+                      quantidade:
+                        type: integer
+                      rotulo:
+                        type: string
+                    required: [item, quantidade, rotulo]
+              required: [nome, itens]
+        required: [nome, terreno, cores, volumes, divisorias, telhados, beirais, colunas, altura_colunas, aberturas, pisos, muros, cercas, arvores, comodos]
+    required: [recusa]
 ---
