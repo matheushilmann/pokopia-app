@@ -1,6 +1,6 @@
 /* ===================== ENVIO E CONFERÊNCIA ===================== */
 const MAX_IMGS=6, FRAMES=4;
-let envio={items:[],busy:'',error:''}, pedido='', aviso='', ocupado=false, armed='';
+let envio={items:[],busy:'',error:''}, pedido='', aviso='', ocupado='', armed='', avisoRefazer='';
 
 /* ---------- fotos e vídeos, reduzidos no próprio celular ---------- */
 function shrink(source,w,h){
@@ -74,7 +74,7 @@ function changeList(prev,next){
   prev.mats.forEach(o=>{if(!next.mats.some(m=>m.id===o.id))out.push(`${o.name}: saiu da lista`)});
   return out;
 }
-function commit(id,raw,done){
+function commit(id,raw,done,lite){
   const prev=BUILDS.find(b=>b.id===id), prevRaw=rawOf(id);
   const o=obras[id]||(obras[id]={draft:false,versions:[]});
   if(!o.versions.length)o.versions.push({raw:clone(prevRaw),note:null,undo:[]});
@@ -85,7 +85,7 @@ function commit(id,raw,done){
     if(!old||m.make>old.make)return [...keys,paint];
     return old.paint!==m.paint?[paint]:[];
   }).filter(k=>checks[k]);
-  o.versions.push({raw,undo,note:{done,mats:changeList(prev,next),back:undo.length}});
+  o.versions.push({raw,undo,lite,note:{done,mats:changeList(prev,next),back:undo.length}});
   reload(); saveObra(id); setCheck(undo,false);
 }
 function undoLast(id){
@@ -115,6 +115,14 @@ function planCard(b){
   return `<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
   <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${keys.length?`<ul class="legend">${keys.map(k=>`<li><i style="background:${sw(k)}"></i>${counts[k]} ${legendName(b,k)}</li>`).join('')}</ul>`:''}</div>`;
 }
+/* a planta (ou o último ajuste) veio do modelo reserva */
+function liteNotice(b){
+  const v=lastVersion(b.id); if(!v||!v.lite)return '';
+  return obras[b.id].versions.length===1
+    ?`<div class="msg" role="status"><b>Planta feita pelo modelo reserva.</b> O modelo principal da IA estava indisponível, e o reserva costuma errar mais nos detalhes. Compare com as imagens. Se não ficou boa, refaça mais tarde.
+      <button class="btn white" data-act="refazer"${ocupado?' disabled':''}>${ocupado||'Refazer com o modelo principal'}</button>${avisoRefazer?`<span role="alert">${avisoRefazer}</span>`:''}</div>`
+    :`<div class="msg" role="status"><b>Último ajuste feito pelo modelo reserva.</b> O modelo principal da IA estava indisponível. Se o resultado não ficou bom, desfaça e peça de novo mais tarde.</div>`;
+}
 function conferir(b){
   const o=obras[b.id], draft=isDraft(b.id), history=o?o.versions.slice(1):[];
   const unknown=b.rooms.flatMap(([,items])=>items.filter(i=>i[3]==='unknown').map(i=>i[1]));
@@ -128,11 +136,11 @@ function conferir(b){
     <div><span>Tipos de material</span><b>${b.mats.length}</b></div>
     ${unknown.length?`<p class="fine"><b>A conferir:</b> ${unknown.join(', ')} (fora do catálogo).</p>`:''}</div>`;
   return head+`<main><div class="strip">${photos}</div>
-  ${draft?summary:''}${planCard(b)}
+  ${liteNotice(b)}${draft?summary:''}${planCard(b)}
   <div class="card"><h2>Pedir ajuste</h2><p class="fine">Só mudanças na construção. Outros assuntos são recusados.</p>
     <textarea id="pedido" maxlength="160" placeholder="Ex.: paredes internas rosa" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
     <div class="chips">${['Paredes internas rosa','Telhado verde','Mais uma janela'].map(t=>`<button class="chip" data-act="sugestao" data-t="${t}">${t}</button>`).join('')}</div>
-    <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado?'Refazendo…':'Aplicar ajuste'}</button>
+    <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado||'Aplicar ajuste'}</button>
     <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
     ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}
   </div>
@@ -144,12 +152,22 @@ function conferir(b){
 }
 
 /* ---------- eventos ---------- */
-function resetStudio(){pedido='';aviso='';armed='';envio.error=''}
+function resetStudio(){pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
 async function askChange(b,text,images){
-  ocupado=true; aviso=''; render();
-  const res=await AI.adjust(b,rawOf(b.id),text,images);
-  ocupado=false;
-  if(res.ok){pedido='';commit(b.id,res.raw,res.done)} else{aviso=REFUSAL[res.reason];render()}
+  ocupado='Refazendo…'; aviso=''; render();
+  const res=await AI.adjust(b,rawOf(b.id),text,images,{onLite:()=>{ocupado='Principal indisponível, tentando o reserva…';render()}});
+  ocupado='';
+  if(res.ok){pedido='';commit(b.id,res.raw,res.done,res.lite)} else{aviso=reasonText(res);render()}
+}
+/* mesma análise, com as mesmas imagens, agora só no modelo principal */
+async function redo(b){
+  const {photos}=rawOf(b.id), images=photos.filter(p=>p.startsWith('data:'));
+  if(!images.length){avisoRefazer='Não achei as imagens desta construção.';render();return}
+  ocupado='Refazendo…'; avisoRefazer=''; render();
+  const res=await AI.analyze({id:b.id,images},{mainOnly:true});
+  ocupado='';
+  if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o modelo principal']);
+  else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?'O modelo principal ainda não está disponível. A planta atual continua aqui. Tente mais tarde.':reasonText(res);render()}
 }
 document.addEventListener('input',e=>{if(e.target.id==='pedido')pedido=e.target.value});
 document.addEventListener('change',async e=>{
@@ -172,12 +190,12 @@ document.addEventListener('click',async e=>{
   else if(act==='analisar'&&envio.items.length&&!envio.busy){
     envio.busy='Analisando as imagens…'; envio.error=''; render();
     const images=envio.items.map(i=>i.url);
-    const res=await AI.analyze({id:newId(),images});
+    const res=await AI.analyze({id:newId(),images},{onLite:()=>{envio.busy='Modelo principal indisponível. Tentando o reserva…';render()}});
     envio.busy='';
-    if(!res.ok){envio.error=REFUSAL[res.reason];render();return}
+    if(!res.ok){envio.error=reasonText(res);render();return}
     const id=res.raw.id;
     res.raw.photos=images;
-    obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[]}]};
+    obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[],lite:res.lite}]};
     reload(); saveObra(id,images); envio.items=[];
     location.hash='#'+id+'-conferir';
   }
@@ -186,6 +204,7 @@ document.addEventListener('click',async e=>{
     if(!pedido.trim()){aviso='Escreva o que mudar na construção.';render();return}
     await askChange(b,pedido,[]);
   }
+  else if(act==='refazer'&&!ocupado)await redo(b);
   else if(act==='desfazer'){aviso='';undoLast(b.id)}
   else if(act==='salvar'){obras[b.id].draft=false;saveObra(b.id);location.hash='#'+b.id+'-resumo'}
   else if(act==='excluir'){

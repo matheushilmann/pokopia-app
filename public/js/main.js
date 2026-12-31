@@ -76,8 +76,8 @@ async function boot(){
         const snap=await fb.getDocs(fb.collection(db,...base,'obras',id,'fotos'));
         const out=[]; snap.forEach(d=>out[+d.id]=d.data().data); return out;
       },
-      generate:async(kind,vars)=>{
-        const templateId=kind==='analisar'?CONFIG.templateAnalisar:CONFIG.templateAjustar;
+      generate:async(kind,vars,lite)=>{
+        const templateId=CONFIG[(kind==='analisar'?'templateAnalisar':'templateAjustar')+(lite?'Lite':'')];
         const res=await model.generateContent({templateId,templateVariables:vars});
         return res.response.text();
       }

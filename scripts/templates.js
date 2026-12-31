@@ -7,7 +7,7 @@ vm.runInContext(fs.readFileSync('public/js/catalog.js','utf8')+';globalThis.out=
 const {ITEMS,PALETTE}=ctx.out;
 const colors=Object.entries(PALETTE).map(([id,c])=>`${id} (${c.m})`).join(', ');
 const items=Object.entries(ITEMS).map(([id,v])=>`${id} = ${v[0]}`).join('; ');
-const MODEL='gemini-3.8-flash';
+const MODEL='gemini-3.8-flash', RESERVA='gemini-3.5-flash-lite';
 
 /* O Firebase só aceita o formato OpenAPI no esquema dos modelos
    (type, properties, items, required), então ele é montado aqui e escrito em YAML. */
@@ -116,7 +116,10 @@ Pedido de mudança: {{pedido}}
 ${loop}`
 };
 fs.mkdirSync('templates',{recursive:true});
-for(const [id,t] of [['pokopia-analisar-v1',analisar],['pokopia-ajustar-v1',ajustar]]){
+/* o reserva é igual, só muda a linha do modelo */
+const reserva=t=>({...t,front:t.front.replace(MODEL,RESERVA)});
+for(const [id,t] of [['pokopia-analisar-v1',analisar],['pokopia-ajustar-v1',ajustar],
+  ['pokopia-analisar-lite-v1',reserva(analisar)],['pokopia-ajustar-lite-v1',reserva(ajustar)]]){
   fs.writeFileSync(`templates/${id}.configuracao.txt`,t.front+'\n');
   fs.writeFileSync(`templates/${id}.comando.txt`,t.body+'\n');
   console.log('templates/'+id+' ok');

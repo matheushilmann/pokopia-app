@@ -1,0 +1,234 @@
+---
+model: 'gemini-3.5-flash-lite'
+config:
+  temperature: 0.2
+input:
+  schema:
+    pedido?: string
+    planta: string
+    imagens?(array, fotos e quadros de video):
+      type: object
+      properties:
+        mime_type: string
+        contents: string
+output:
+  format: json
+  schema:
+    type: object
+    properties:
+      recusa:
+        type: string
+      pintar:
+        type: array
+        items:
+          type: object
+          properties:
+            parte:
+              type: string
+            cor:
+              type: string
+          required: [parte, cor]
+      construcao:
+        type: object
+        properties:
+          nome:
+            type: string
+          terreno:
+            type: object
+            properties:
+              largura:
+                type: integer
+              profundidade:
+                type: integer
+            required: [largura, profundidade]
+          cores:
+            type: object
+            properties:
+              paredes:
+                type: string
+              divisorias:
+                type: string
+              telhado:
+                type: string
+              janelas_portas:
+                type: string
+              colunas:
+                type: string
+            required: [paredes, divisorias, telhado, janelas_portas, colunas]
+          volumes:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                altura:
+                  type: integer
+              required: [x0, x1, y0, y1, altura]
+          divisorias:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                altura:
+                  type: integer
+              required: [x0, x1, y0, y1, altura]
+          telhados:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                camada:
+                  type: integer
+              required: [x0, x1, y0, y1, camada]
+          beirais:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                camada:
+                  type: integer
+              required: [x0, x1, y0, y1, camada]
+          colunas:
+            type: array
+            items:
+              type: object
+              properties:
+                x:
+                  type: integer
+                'y':
+                  type: integer
+              required: [x, 'y']
+          altura_colunas:
+            type: integer
+          aberturas:
+            type: array
+            items:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                z0:
+                  type: integer
+                z1:
+                  type: integer
+              required: [tipo, x0, x1, y0, y1, z0, z1]
+          pisos:
+            type: array
+            items:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+              required: [tipo, x0, x1, y0, y1]
+          muros:
+            type: array
+            items:
+              type: object
+              properties:
+                'y':
+                  type: integer
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                altura:
+                  type: integer
+                cor:
+                  type: string
+              required: ['y', x0, x1, altura, cor]
+          cercas:
+            type: array
+            items:
+              type: object
+              properties:
+                'y':
+                  type: integer
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+              required: ['y', x0, x1]
+          arvores:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+              required: [x0, x1, y0, y1]
+          comodos:
+            type: array
+            items:
+              type: object
+              properties:
+                nome:
+                  type: string
+                itens:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      item:
+                        type: string
+                      quantidade:
+                        type: integer
+                      rotulo:
+                        type: string
+                    required: [item, quantidade, rotulo]
+              required: [nome, itens]
+        required: [nome, terreno, cores, volumes, divisorias, telhados, beirais, colunas, altura_colunas, aberturas, pisos, muros, cercas, arvores, comodos]
+    required: [recusa]
+---

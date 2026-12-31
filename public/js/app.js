@@ -167,6 +167,7 @@ function resumo(b){
   <a class="tile pink" href="#${b.id}-passos">Passo a passo<span>→</span></a>
   ${b.rooms.length?`<a class="tile" href="#${b.id}-dentro">Parte de dentro<span>→</span></a>`:''}
   <a class="tile" href="#${b.id}-conferir">Pedir ajuste<span>✎</span></a>
+  ${(lastVersion(b.id)||{}).lite?`<p class="tip">Feita pelo modelo reserva da IA. <a class="more" href="#${b.id}-conferir">Ver opções ›</a></p>`:''}
   <p class="fine">${b.disclaimer}</p>
   ${obras[b.id]&&!baseRaw(b.id)?`<button class="btn white" data-act="excluir">${armed==='excluir'?'Toque de novo para excluir':'Excluir construção'}</button>`:''}</main>${nav(b,'resumo')}`;
 }

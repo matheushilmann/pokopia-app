@@ -3,5 +3,8 @@ export const CONFIG = {
   // chave de SITE do reCAPTCHA Enterprise (App Check). É pública; a secreta nunca é usada no app.
   recaptchaSiteKey: '6LdtNVUuAAAAACpCK4o4AfjIlSMSm3kkyxz7kc5O',
   templateAnalisar: 'pokopia-analisar-v1',
-  templateAjustar: 'pokopia-ajustar-v1'
+  templateAjustar: 'pokopia-ajustar-v1',
+  // modelo reserva: usado quando o principal está sem cota ou sobrecarregado
+  templateAnalisarLite: 'pokopia-analisar-lite-v1',
+  templateAjustarLite: 'pokopia-ajustar-lite-v1'
 };
