@@ -163,7 +163,7 @@ async function askChange(b,text,images){
 async function redo(b){
   const {photos}=rawOf(b.id), images=photos.filter(p=>p.startsWith('data:'));
   if(!images.length){avisoRefazer='Não achei as imagens desta construção.';render();return}
-  ocupado='Refazendo…'; avisoRefazer=''; render();
+  ocupado='Refazendo… pode demorar'; avisoRefazer=''; render();
   const res=await AI.analyze({id:b.id,images},{mainOnly:true});
   ocupado='';
   if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o modelo principal']);
@@ -188,7 +188,7 @@ document.addEventListener('click',async e=>{
   if(act==='sair')Cloud.signOut();
   else if(act==='tirar'){envio.items.splice(+t.dataset.i,1);render()}
   else if(act==='analisar'&&envio.items.length&&!envio.busy){
-    envio.busy='Analisando as imagens…'; envio.error=''; render();
+    envio.busy='Analisando as imagens. Pode levar uns minutos; deixe esta tela aberta.'; envio.error=''; render();
     const images=envio.items.map(i=>i.url);
     const res=await AI.analyze({id:newId(),images},{onLite:()=>{envio.busy='Modelo principal indisponível. Tentando o reserva…';render()}});
     envio.busy='';
