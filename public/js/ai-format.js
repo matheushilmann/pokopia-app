@@ -3,7 +3,7 @@
    formato do app (e vice-versa). Nada daqui é confiado: tudo passa por
    normalize() antes de ser desenhado.
    ===================================================================== */
-const FLOOR={sand:'areia',stone:'calcada',floor:'madeira',water:'agua'};
+const FLOOR={sand:'areia',stone:'calcada',floor:'madeira',water:'agua',tile:'azulejo'};
 const FLOOR_BACK=Object.fromEntries(Object.entries(FLOOR).map(([a,b])=>[b,a]));
 const arr=v=>Array.isArray(v)?v:[];
 const rectOf=o=>({x0:o.x0,x1:o.x1,y0:o.y0,y1:o.y1});
@@ -13,6 +13,8 @@ function toAI(build,raw){
   return {
     nome:raw.name, terreno:{largura:g.w,profundidade:g.d},
     cores:{paredes:L.wall,divisorias:L.inner,telhado:L.roof,janelas_portas:L.trim,colunas:L.pillar},
+    materiais:{parede:L.wallMat||'',telhado:L.roofMat||'',cerca:L.fenceMat||''},
+    piscinas:arr(g.pools).map(o=>({...rectOf(o),profundidade:o.depth||2})),
     volumes:arr(g.walls).map(o=>({...rectOf(o),base:o.z||0,altura:o.h,cor:o.color||''})),
     plataformas:arr(g.decks).map(o=>({...rectOf(o),camada:o.z})),
     divisorias:arr(g.inner).map(o=>({...rectOf(o),base:o.z||0,altura:o.h})),
@@ -30,10 +32,10 @@ function toAI(build,raw){
   };
 }
 function fromAI(c){
-  const C=c.cores||{}, T=c.terreno||{};
+  const C=c.cores||{}, T=c.terreno||{}, M=c.materiais||{};
   return {
     name:c.nome,
-    look:{wall:C.paredes,inner:C.divisorias||C.paredes,roof:C.telhado,trim:C.janelas_portas,pillar:C.colunas},
+    look:{wall:C.paredes,inner:C.divisorias||C.paredes,roof:C.telhado,trim:C.janelas_portas,pillar:C.colunas,wallMat:M.parede||null,roofMat:M.telhado||null,fenceMat:M.cerca||null},
     geo:{w:T.largura,d:T.profundidade,
       walls:arr(c.volumes).map(o=>({...rectOf(o),z:o.base,h:o.altura,...(o.cor?{color:o.cor}:{})})),
       decks:arr(c.plataformas).map(o=>({...rectOf(o),z:o.camada})),
@@ -42,6 +44,7 @@ function fromAI(c){
       eaves:arr(c.beirais).map(o=>({x:[o.x0,o.x1],y:[o.y0,o.y1],z:o.camada})),
       pillars:arr(c.colunas).map(p=>[p.x,p.y,p.base||0,p.altura||c.altura_colunas||3]),
       stairs:arr(c.escadas).map(o=>({...rectOf(o),z0:o.z0,z1:o.z1,kind:o.tipo,dir:o.sobe_para})),
+      pools:arr(c.piscinas).map(o=>({...rectOf(o),depth:o.profundidade})),
       props:arr(c.prontos).map(o=>({...rectOf(o),z:o.base,h:o.altura,item:o.item,name:o.nome,shape:o.formato,color:o.cor})),
       open:arr(c.aberturas).map(o=>[o.tipo==='janela'?'w':'d',[o.x0,o.x1],[o.y0,o.y1],[o.z0,o.z1]]),
       ground:{
@@ -64,11 +67,11 @@ function mergeAnswer(build,raw,answer){
     const after=toAI(Object.assign({},build,{look:Object.assign({},build.look,made.look)}),made);
     const shell=same(before.volumes,after.volumes)&&same(before.terreno,after.terreno);
     /* só substitui o que realmente mudou, para não perder os detalhes feitos à mão */
-    if(!same(before.cores,after.cores))next.look=made.look;
+    if(!same(before.cores,after.cores)||!same(before.materiais,after.materiais))next.look=made.look;
     if(!shell){next.geo=made.geo;delete next.facades;delete next.steps;delete next.tip}
     else{
       const g=next.geo;
-      [['divisorias','inner'],['telhados','roofs'],['beirais','eaves'],['colunas','pillars'],['aberturas','open'],['plataformas','decks'],['escadas','stairs'],['prontos','props']].forEach(([k,f])=>{if(!same(before[k],after[k]))g[f]=made.geo[f]});
+      [['divisorias','inner'],['telhados','roofs'],['beirais','eaves'],['colunas','pillars'],['aberturas','open'],['plataformas','decks'],['escadas','stairs'],['prontos','props'],['piscinas','pools']].forEach(([k,f])=>{if(!same(before[k],after[k]))g[f]=made.geo[f]});
       g.ground=Object.assign({},g.ground);
       [['pisos','areas'],['muros','lowwalls'],['cercas','fences'],['arvores','trees']].forEach(([k,f])=>{if(!same(before[k],after[k]))g.ground[f]=made.geo.ground[f]});
     }
@@ -105,7 +108,9 @@ function describeChanges(prev,next){
   if(!same(prev.geo.pillars,next.geo.pillars))out.push('Colunas mudaram');
   if(!same(prev.geo.decks,next.geo.decks))out.push('Plataformas mudaram');
   if(!same(prev.geo.stairs,next.geo.stairs))out.push('Escadas mudaram');
-  if(!same(prev.geo.props,next.geo.props))out.push('Casinhas ou objetos prontos mudaram');
+  if(!same(prev.geo.props,next.geo.props))out.push('Objetos da planta mudaram');
+  if(!same(prev.geo.pools,next.geo.pools))out.push('Piscina mudou');
+  Object.entries({wallMat:'Material da parede',roofMat:'Material do telhado',fenceMat:'Material da cerca'}).forEach(([k,n])=>{if(a[k]!==b[k])out.push(n+' mudou')});
   const ground=x=>[x.geo.ground.areas,x.geo.ground.fences,x.geo.ground.trees,x.geo.ground.lowwalls.map(l=>[l.y,l.segments,l.h])];
   if(!same(ground(prev),ground(next)))out.push('Área externa mudou');
   if(!same(prev.roomsOwn,next.roomsOwn))out.push('Móveis mudaram');

@@ -1,9 +1,10 @@
----
-model: 'gemini-3.8-flash'
+model: 'gemini-helium'
 config:
-  temperature: 0.2
+  thinkingConfig:
+    thinkingLevel: medium
 input:
   schema:
+    catalogo?: string
     pedido?: string
     planta: string
     originais?(array, fotos originais da construcao):
@@ -22,6 +23,8 @@ output:
     type: object
     properties:
       recusa:
+        type: string
+      inventario:
         type: string
       pintar:
         type: array
@@ -60,6 +63,32 @@ output:
               colunas:
                 type: string
             required: [paredes, divisorias, telhado, janelas_portas, colunas]
+          materiais:
+            type: object
+            properties:
+              parede:
+                type: string
+              telhado:
+                type: string
+              cerca:
+                type: string
+            required: [parede, telhado, cerca]
+          piscinas:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                profundidade:
+                  type: integer
+              required: [x0, x1, y0, y1, profundidade]
           volumes:
             type: array
             items:
@@ -306,6 +335,5 @@ output:
                         type: string
                     required: [item, quantidade, rotulo]
               required: [nome, itens]
-        required: [nome, terreno, cores, volumes, plataformas, divisorias, telhados, beirais, colunas, escadas, prontos, aberturas, pisos, muros, cercas, arvores, comodos]
+        required: [nome, terreno, cores, materiais, piscinas, volumes, plataformas, divisorias, telhados, beirais, colunas, escadas, prontos, aberturas, pisos, muros, cercas, arvores, comodos]
     required: [recusa]
----

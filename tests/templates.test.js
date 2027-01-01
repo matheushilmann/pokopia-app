@@ -18,15 +18,24 @@ function conferir(s, onde) {
 }
 for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1', 'pokopia-analisar-lite-v1', 'pokopia-ajustar-lite-v1']) {
   const front = fs.readFileSync(`templates/${id}.configuracao.txt`, 'utf8').replace(/input:[\s\S]*?(?=output:)/, '');
+  assert.ok(!/^---/m.test(front), id + ': as linhas --- já estão no campo do console');
   const body = fs.readFileSync(`templates/${id}.comando.txt`, 'utf8');
-  const out = await dp.render(front + body, { input: { pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
+  const out = await dp.render('---\n' + front + '---\n' + body, { input: { catalogo: 'swim-ring = boia', pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
   const s = out.output.schema;
   conferir(s, id);
-  assert.equal(s.properties.construcao.required.length, 17);
-  assert.equal(out.model, id.includes('-lite-') ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash');
-  assert.deepEqual(s.required, ['recusa']);
+  assert.equal(s.properties.construcao.required.length, 19);
+  assert.equal(out.model, id.includes('-lite-') ? 'gemini-3.5-flash-lite' : 'gemini-helium');
+  assert.equal(out.config.thinkingConfig.thinkingLevel, 'medium');
+  assert.deepEqual(s.required, id.includes('analisar') ? ['recusa', 'inventario'] : ['recusa']);
+  assert.ok(out.messages.some(m => m.content.some(p => (p.text || '').includes('swim-ring = boia'))), id + ': catálogo não entrou');
   assert.ok(s.properties.construcao.properties.comodos.items.properties.itens);
   assert.ok(out.messages.some(m => m.role === 'system') && out.messages.some(m => m.role === 'user'));
+  if (id.includes('analisar')) {
+    const pedido = async imagens => (await dp.render('---\n' + front + '---\n' + body, { input: { catalogo: '', imagens } })).messages.filter(m => m.role === 'user').flatMap(m => m.content).map(p => p.text || '').join('');
+    const sem = await pedido(undefined), com = await pedido([{ mime_type: 'image/jpeg', contents: 'AAAA' }]);
+    assert.ok(sem.includes('Nenhuma imagem foi enviada') && !sem.includes('Monte a planta'));
+    assert.ok(com.includes('Monte a planta') && !com.includes('Nenhuma imagem'));
+  }
   if (id.includes('ajustar')) {
     const text = out.messages.flatMap(m => m.content).map(p => p.text || '').join('');
     assert.ok(text.includes('{"nome":"Casa & cia"}') && text.includes('telhado "verde"'));

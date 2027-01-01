@@ -4,6 +4,7 @@ const svgUrl=t=>'data:image/svg+xml,'+encodeURIComponent(t);
 const NOICON=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#eadbc4"/><text x="24" y="33" font-size="26" font-weight="700" text-anchor="middle" fill="#3b2a44">?</text></svg>');
 const NOPHOTO=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#eadbc4"/><text x="160" y="96" font-family="sans-serif" font-size="16" text-anchor="middle" fill="#3b2a44">Sem imagem</text></svg>');
 let BUILDS=[], started=false;
+Object.entries(ITEM_SVG).forEach(([k,s])=>{ASSETS.icons[k]=svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="#3b2a44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`)});
 const reload=()=>{BUILDS=loadBuilds(allRaw())};
 const img=k=>own(ASSETS.icons,k)?ASSETS.icons[k]:NOICON, photo=(b,i=0)=>b.photos[i]||b.photos[0]||NOPHOTO;
 
@@ -20,13 +21,13 @@ function setCheck(keys,val){
 }
 
 /* ---------- cores ---------- */
-const BASE={win:'#b9e2ee',fence:'#9aa0a6',tree:'#5aa832',sand:'#e9bd7c',stone:'#c9c4bb',floor:'#9b7b96',water:'#8ccdf3',grass:'#d7e8c0',deck:'#c08a55',ladder:'#8a5a33',stair:'#a8743f',prop:'#eeeeee'};
-const LABEL={win:'janela',door:'porta',roof:'telhado',pil:'coluna',fence:'cerca',tree:'árvore',sand:'areia',stone:'calçada',floor:'piso de madeira',water:'água',deck:'plataforma',ladder:'escada de mão',stair:'degrau'};
+const BASE={win:'#b9e2ee',fence:'#9aa0a6',tree:'#5aa832',sand:'#e9bd7c',stone:'#c9c4bb',floor:'#9b7b96',water:'#8ccdf3',pool:'#6fc3ec',tile:'#dfe7ea',grass:'#d7e8c0',deck:'#c08a55',ladder:'#8a5a33',stair:'#a8743f',prop:'#eeeeee'};
+const LABEL={win:'janela',door:'porta',roof:'telhado',pil:'coluna',fence:'cerca',tree:'árvore',sand:'areia',stone:'calçada',floor:'piso de madeira',water:'água',pool:'piscina',tile:'azulejo',deck:'plataforma',ladder:'escada de mão',stair:'degrau'};
 function colors(b){const L=b.look,P=PALETTE;return {...BASE,wall:P[L.wall].fill,inner:P[L.inner].fill,door:P[L.trim].solid,roof:P[L.roof].fill,roof2:P[L.roof].alt,pil:P[L.pillar].fill,low:P.white.fill}}
 /* cor de um bloco: a do volume, se ele tiver uma própria */
 const tinted=t=>t==='wall'||t==='low'||t==='inner'||t==='prop';
 const fillOf=(col,w,t,k)=>tinted(t)&&w.tint.get(k)?PALETTE[w.tint.get(k)].fill:col[t];
-function legendName(b,key){const [t,c]=key.split(':');return t==='prop'?`${b.geo.props[c].name} <b class="no">${+c+1}</b>`:t==='wall'?'parede '+PALETTE[c||b.look.wall].f:t==='inner'?'divisória '+PALETTE[c||b.look.inner].f:t==='low'?'muro '+PALETTE[c||'white'].m:LABEL[t]}
+function legendName(b,key){const [t,c]=key.split(':');return t==='prop'?b.geo.props[c].name:t==='wall'?'parede '+PALETTE[c||b.look.wall].f:t==='inner'?'divisória '+PALETTE[c||b.look.inner].f:t==='low'?'muro '+PALETTE[c||'white'].m:LABEL[t]}
 const LINE='#3b2a44';
 
 /* planta vista de cima: layer 'g' (chão), '1'.. ou 't' (tudo) */
@@ -35,7 +36,7 @@ function planSVG(b,layer){
   let s=`<svg viewBox="-16 -16 ${NX*C+20} ${NY*C+34}" role="img" aria-label="Planta vista de cima">`;
   for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
     let t=null, faint=false, fill='#ffffff', k='';
-    if(layer==='g'){ t=w.ground.get(x+','+y)||null; k=x+','+y+',0'; const o=w.out.get(k); if(o)t=o; if(!t&&w.v.get(k)){t=w.v.get(k); faint=true} fill=t?fillOf(COL,w,t,k):COL.grass; }
+    if(layer==='g'){ t=w.ground.get(x+','+y)||null; k=x+','+y+',0'; const o=w.out.get(k); if(o)t=o; if(!t&&w.v.get(k)){t=w.v.get(k); faint=true} if(w.v.get(k)==='prop'){t='prop';faint=false} fill=t?fillOf(COL,w,t,k):COL.grass; }
     else if(layer==='t'){ let top=null; for(let n=w.top-1;n>=0;n--){const c=w.get(x,y,n); if(c){top=c;k=x+','+y+','+n;break}} t=top; fill=top?fillOf(COL,w,top,k):(w.ground.get(x+','+y)?COL[w.ground.get(x+','+y)]:COL.grass); if(top==='roof'&&(x+y)%2)fill=COL.roof2; }
     else{ k=x+','+y+','+z; t=w.v.get(k)||null; if(t){fill=fillOf(COL,w,t,k); if(t==='roof'&&(x+y)%2)fill=COL.roof2} else if(z>0&&w.v.get(x+','+y+','+(z-1))){fill='#e4dfe8'} }
     if(t&&!faint&&layer!=='t'){const c=tinted(t)&&w.tint.get(k), id=t==='prop'?'prop:'+w.prop.get(k):c?t+':'+c:t; counts[id]=(counts[id]||0)+1}
@@ -110,13 +111,31 @@ function draw3D(b,cv){
   const P=(x,y,z)=>[ox+(x+y)*c, oy-((x-y)*.5*u+z*u)];
   const shade=(h,f)=>{const n=parseInt(h.slice(1),16);return `rgb(${(n>>16&255)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`};
   const poly=(pts,col)=>{g.beginPath();pts.forEach((p,i)=>{const q=P(...p);i?g.lineTo(...q):g.moveTo(...q)});g.closePath();g.fillStyle=col;g.fill();g.stroke()};
-  for(let x=0;x<NX;x++)for(let y=0;y<NY;y++)poly([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]],COL[w.ground.get(x+','+y)]||COL.grass);
+  /* a água da piscina fica abaixo do chão; o resto do chão cobre a borda da frente */
+  const DIP=-.5, inPool=(x,y)=>w.ground.get(x+','+y)==='pool';
+  b.geo.pools.forEach(p=>{
+    for(let x=p.x0;x<=p.x1;x++)for(let y=p.y0;y<=p.y1;y++)poly([[x,y,DIP],[x+1,y,DIP],[x+1,y+1,DIP],[x,y+1,DIP]],COL.pool);
+    poly([[p.x0,p.y0,0],[p.x1+1,p.y0,0],[p.x1+1,p.y0,DIP],[p.x0,p.y0,DIP]],shade(COL.tile,.95));
+    poly([[p.x1+1,p.y0,0],[p.x1+1,p.y1+1,0],[p.x1+1,p.y1+1,DIP],[p.x1+1,p.y0,DIP]],shade(COL.tile,.82));
+  });
+  for(let x=0;x<NX;x++)for(let y=0;y<NY;y++)if(!inPool(x,y))poly([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]],COL[w.ground.get(x+','+y)]||COL.grass);
+  /* objeto solto: uma peça baixa só, no lugar de blocos cheios */
+  const box=(x0,x1,y0,y1,z0,z1,col)=>{poly([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],col);poly([[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1]],shade(col,.78));poly([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],shade(col,.9))};
+  const loose=p=>{
+    const col=PALETTE[p.color].fill, z=p.z+(p.z===0&&inPool((p.x0+p.x1)>>1,(p.y0+p.y1)>>1)?DIP:0), cx=(p.x0+p.x1+1)/2, cy=(p.y0+p.y1+1)/2, rx=(p.x1-p.x0+1)/2-.1, ry=(p.y1-p.y0+1)/2-.1;
+    const disc=(k,h,c)=>poly(Array.from({length:18},(_,i)=>[cx+rx*k*Math.cos(i*Math.PI/9),cy+ry*k*Math.sin(i*Math.PI/9),h]),c);
+    if(/swim-ring/.test(p.ref)){disc(1,z+.25,shade(col,.8));disc(1,z+.4,col);disc(.45,z+.4,inPool(cx|0,cy|0)?COL.pool:shade(col,.6));return}
+    if(p.ref==='beach-parasol'){box(cx-.08,cx+.08,cy-.08,cy+.08,z,z+p.h-.3,'#b08060');disc(1.15,z+p.h-.5,shade(col,.85));disc(.8,z+p.h-.25,col);return}
+    box(p.x0+.12,p.x1+.88,p.y0+.12,p.y1+.88,z,z+(p.h===1?.5:p.h-.2),col);
+  };
   const list=[]; [w.v,w.out].forEach(m=>m.forEach((t,k)=>{const [x,y,z]=k.split(',').map(Number);list.push([x,y,z,t,k])}));
   list.sort((a,b)=>(a[1]-a[0]+a[2])-(b[1]-b[0]+b[2]));
   /* a escada de mão é vazada: não esconde o que está atrás */
-  const solid=(x,y,z)=>{const t=w.get(x,y,z);return t&&t!=='ladder'};
+  const looseAt=k=>{const i=w.prop.get(k);return i!==undefined&&b.geo.props[i].shape==='objeto'?b.geo.props[i]:null};
+  const solid=(x,y,z)=>{const t=w.get(x,y,z);return t&&t!=='ladder'&&!(t==='prop'&&looseAt(x+','+y+','+z))};
   const rung=(a,c)=>{const p=P(...a),q=P(...c);g.moveTo(...p);g.lineTo(...q)};
   list.forEach(([x,y,z,t,k])=>{let col=fillOf(COL,w,t,k);
+    const one=t==='prop'&&looseAt(k); if(one){if(x===one.x0&&y===one.y1&&z===one.z)loose(one);return}
     if(t==='ladder'){g.save();g.strokeStyle=col;g.lineWidth=1.8;g.beginPath();rung([x+.15,y+.5,z],[x+.15,y+.5,z+1]);rung([x+.85,y+.5,z],[x+.85,y+.5,z+1]);[.25,.75].forEach(h=>rung([x+.15,y+.5,z+h],[x+.85,y+.5,z+h]));g.stroke();g.restore();return} if(t==='roof'&&(x+y)%2)col=COL.roof2;
     if(!solid(x,y,z+1))poly([[x,y,z+1],[x+1,y,z+1],[x+1,y+1,z+1],[x,y+1,z+1]],col);
     if(!solid(x-1,y,z))poly([[x,y,z],[x,y+1,z],[x,y+1,z+1],[x,y,z+1]],shade(col,.78));
@@ -142,14 +161,14 @@ const buildDone=b=>b.mats.filter(m=>matDone(b,m)).length;
 function buildPct(b){let a=0,t=0;b.mats.forEach(m=>stepsOf(b,m).forEach(s=>{t++;if(s.done)a++}));return pct(a,t)}
 /* móveis da parte de dentro: as mesmas etapas dos blocos, mais colocar no lugar */
 const hasRecipe=r=>!!r&&typeof r==='object';
-const recipeNote=r=>r==='unknown'?'A conferir: item fora do catálogo':r==='exp'?'Requer o Expansion Pass; receita não conferida':'Sem receita conferida';
-const itemsOf=b=>b.rooms.flatMap(([room,items])=>items.map(([icon,name,q,recipe,key,kit])=>({room,icon,name,q,recipe,key,kit})));
+const recipeNote=(r,site,flag)=>r==='unknown'?'A conferir: item fora do catálogo':r==='exp'?'Requer o Expansion Pass; receita não conferida':flag==='evento'?'Item de evento, sem receita':flag==='dlc'?'Só no Bubbly Basin (pago), sem receita conferida':site?'Sem receita: vem de missão, loja ou achado':'Sem receita conferida';
+const itemsOf=b=>b.rooms.flatMap(([room,items])=>items.map(([icon,name,q,recipe,key,kit,site,flag])=>({room,icon,name,q,recipe,key,kit,site,flag})));
 function itemSteps(it){
-  const {icon,q,recipe,key,room,kit}=it, use=hasRecipe(recipe)?Object.entries(recipe):[];
+  const {icon,q,recipe,key,room,kit,site,flag}=it, use=hasRecipe(recipe)?Object.entries(recipe):[];
   const list=use.map(([r,n])=>({key:`${key}_${r}`,icon:RAW[r][1],title:GET[r][0](n*q),sub:GET[r][1](n*q)}));
   if(use.length)list.push({key:key+'_craft',icon,title:kit?'Comprar o kit e construir':'Fabricar na bancada',sub:kit?'Kit na loja do PC; chame um Pokémon com Build':`${use.map(([r,n])=>`${n} ${rawName(r)}`).join(' + ')} para cada`});
-  else list.push({key:key+'_craft',icon,title:'Conseguir o item',sub:recipeNote(recipe)});
-  list.push({key:key+'_place',icon:'floorw',title:'Colocar no lugar',sub:room==='Casinhas e objetos prontos'?'Veja o número dela na planta':room});
+  else list.push({key:key+'_craft',icon,title:'Conseguir o item',sub:recipeNote(recipe,site,flag)});
+  list.push({key:key+'_place',icon:'floorw',title:'Colocar no lugar',sub:room===PROPS_ROOM?'Veja o número dela na planta':room});
   return list.map((s,i)=>({...s,title:`${i+1}. ${s.title}`,done:!!checks[s.key]}));
 }
 const itemDone=it=>itemSteps(it).every(s=>s.done);
@@ -199,7 +218,7 @@ function resumo(b){
   <a class="tile yellow" href="#${b.id}-materiais">Lista de materiais<span>→</span></a>
   <a class="tile green" href="#${b.id}-plantas">Plantas por camada<span>→</span></a>
   <a class="tile pink" href="#${b.id}-passos">Passo a passo<span>→</span></a>
-  ${b.rooms.length?`<a class="tile" href="#${b.id}-dentro">${b.geo.props.length?'Móveis e casinhas':'Parte de dentro'}<span>→</span></a>`:''}
+  ${b.rooms.length?`<a class="tile" href="#${b.id}-dentro">${b.geo.props.length?'Móveis e objetos':'Parte de dentro'}<span>→</span></a>`:''}
   <a class="tile" href="#${b.id}-conferir">Pedir ajuste<span>✎</span></a>
   ${(lastVersion(b.id)||{}).lite?`<p class="tip">Feita pelo modelo reserva da IA. <a class="more" href="#${b.id}-conferir">Ver opções ›</a></p>`:''}
   <p class="fine">${b.disclaimer}</p>
@@ -216,35 +235,35 @@ function materiais(b){
 }
 const layersOf=b=>[['g','Chão'],...Array.from({length:world(b).floors},(_,i)=>[String(i+1),String(i+1)]),['t','Tudo']];
 const layerName=l=>l==='g'?'Chão e área externa':l==='t'?'Tudo visto de cima':'Camada '+l;
-const PLAN_MODES=[['camada','Por camada'],['fachada','Fachadas'],['3d','3D']];
-const planModes=()=>`<div class="chips">${PLAN_MODES.map(([i,t])=>`<button class="chip${ui.plan===i?' on':''}" data-plan="${i}" aria-pressed="${ui.plan===i}">${t}</button>`).join('')}</div>`;
-const card3D=()=>`<div class="card plan"><h2>Vista pela frente, à esquerda</h2><canvas id="iso" aria-label="Modelo 3D em blocos"></canvas><p class="fine">Versão simplificada: volumes e cores.</p></div>`;
+const PLAN_MODES=[['camada','Por camada'],['fachada','Fachadas']], planMode=()=>ui.plan==='fachada'?'fachada':'camada';
+const planModes=()=>`<div class="chips" id="pedacos">${PLAN_MODES.map(([i,t])=>`<button class="chip${planMode()===i?' on':''}" data-plan="${i}" aria-pressed="${planMode()===i}">${t}</button>`).join('')}</div>`;
+const card3D=()=>`<div class="card plan"><h2>Projeto em 3D</h2><canvas id="iso" aria-label="Modelo 3D em blocos"></canvas><p class="fine">Visto pela frente, à esquerda. Versão simplificada: volumes e cores.</p></div>`;
 /* legenda da camada; objeto pronto conta como 1 peça, não em blocos */
 function legend(b,counts){
-  const COL=colors(b), keys=Object.keys(counts).filter(k=>k!=='tree');
-  const sw=k=>{const [t,c]=k.split(':');return t==='prop'?PALETTE[b.geo.props[c].color].fill:c?PALETTE[c].fill:COL[t]};
-  return keys.length?`<ul class="legend">${keys.map(k=>`<li><i style="background:${sw(k)}"></i>${k.startsWith('prop:')?'':counts[k]+' '}${legendName(b,k)}</li>`).join('')}</ul>`:'';
+  const COL=colors(b), keys=Object.keys(counts).filter(k=>k!=='tree'&&!k.startsWith('prop:')), groups=new Map();
+  Object.keys(counts).filter(k=>k.startsWith('prop:')).map(k=>+k.slice(5)).sort((x,y)=>x-y).forEach(i=>{const n=b.geo.props[i].name;groups.set(n,[...(groups.get(n)||[]),i])});
+  const li=(c,t)=>`<li><i style="background:${c}"></i>${t}</li>`, sw=k=>{const [t,c]=k.split(':');return c?PALETTE[c].fill:COL[t]};
+  const rows=keys.map(k=>li(sw(k),`${counts[k]} ${legendName(b,k)}`)).concat([...groups].map(([n,is])=>li(PALETTE[b.geo.props[is[0]].color].fill,`<span>${n} ${is.map(i=>`<b class="no">${i+1}</b>`).join('')}</span>`)));
+  return rows.length?`<ul class="legend">${rows.join('')}</ul>`:'';
 }
 function plantas(b){
   const modes=planModes();
   const original=(i=0)=>`<figure class="card original"><button class="photo flat" data-zoom="${b.id}" data-photo="${i}"><img src="${photo(b,i)}" alt="Imagem original"></button><figcaption>Imagem original · toque para ampliar e comparar</figcaption></figure>`;
   const LAYERS=layersOf(b), layer=LAYERS.some(l=>l[0]===ui.layer)?ui.layer:'1';
   let body='';
-  if(ui.plan==='camada'){
+  if(planMode()==='camada'){
     const {svg,counts}=planSVG(b,layer), i=LAYERS.findIndex(l=>l[0]===layer);
     body=`<div class="layers">${LAYERS.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
     <div class="card plan"><h2>${layerName(layer)}</h2>${svg}
     ${legend(b,counts)}
     <p class="fine">1 quadrado = 1 bloco. Linhas mais fortes a cada 5.${+layer>1?' Cinza claro mostra a camada de baixo.':''}</p></div>
     <div class="pager"><button class="btn white" data-layer="${LAYERS[Math.max(0,i-1)][0]}"${i<=0?' disabled':''}>‹ Anterior</button><button class="btn" data-layer="${LAYERS[Math.min(LAYERS.length-1,i+1)][0]}"${i>=LAYERS.length-1?' disabled':''}>Próxima ›</button></div>`;
-  }else if(ui.plan==='fachada'){
+  }else{
     let tw=0,td=0; const COL=colors(b); let shown=0;
     body=b.facades.map(f=>{const r=facadeSVG(b,f);tw+=r.win;td+=r.door;const ref=b.photos.length>1&&f.photo!==shown?original(shown=f.photo):'';return ref+`<div class="card plan"><h2>${f.name}</h2>${r.svg}<ul class="legend"><li><i style="background:${COL.win}"></i>${r.win} janelas</li>${r.door?`<li><i style="background:${COL.door}"></i>${r.door} ${r.door===1?'porta':'portas'}</li>`:''}</ul></div>`}).join('');
     body=viewCard(b)+(b.facades.length?`<div class="total">Total por fora: <b>${tw} blocos de janela</b> e <b>${td} ${td===1?'porta':'portas'}</b></div>`+body+`<p class="fine">Os números à esquerda são as camadas. Cinza é parede escondida por outro volume.</p>`:'');
-  }else{
-    body=card3D();
   }
-  return header(b.name,`#${b.id}-resumo`,'Plantas','Compare com a imagem original')+`<main>${original()}${modes}${body}
+  return header(b.name,`#${b.id}-resumo`,'Plantas','Compare com a imagem original')+`<main>${original()}${card3D()}${modes}${body}
   ${b.tip?`<p class="tip">${b.tip}</p>`:''}</main>${nav(b,'plantas')}`;
 }
 function passos(b){
@@ -257,12 +276,12 @@ function dentro(b){
   const all=itemsOf(b), ready=all.filter(itemDone).length;
   const row=it=>{
     const s=itemSteps(it), done=s.filter(x=>x.done).length, on=done===s.length;
-    const m=hasRecipe(it.recipe)?Object.entries(it.recipe).map(([k,a])=>`${a*it.q} ${rawName(k)}`).join(', '):recipeNote(it.recipe);
+    const m=hasRecipe(it.recipe)?Object.entries(it.recipe).map(([k,a])=>`${a*it.q} ${rawName(k)}`).join(', ')+(it.flag==='dlc'?' · Bubbly Basin (pago)':''):recipeNote(it.recipe,it.site,it.flag);
     return `<div class="item"><button class="it" data-open="i:${it.key}"><img src="${img(it.icon)}" alt=""><span class="tx"><b>${it.name}</b><span>${m}</span>${done&&!on?`<span class="part">${done} de ${s.length} etapas prontas</span>`:''}</span><strong>×${it.q}</strong></button><button class="ck${on?' on':''}" data-check="${s.map(x=>x.key).join(' ')}" aria-pressed="${on}" aria-label="Marcar ${it.name} como pronto">✓</button></div>`;
   };
   let at=0;
   const rooms=b.rooms.map(([room,items])=>`<h2 class="sec">${room}</h2><div class="card list">${items.map(()=>row(all[at++])).join('')}</div>`).join('');
-  return header(b.name,`#${b.id}-resumo`,b.geo.props.length?'Móveis e casinhas':'Parte de dentro',b.roomsNote)+`<main>${all.length?`<p class="progress-label">${ready} de ${all.length} itens prontos</p>${bar(pct(ready,all.length))}`:''}${b.source?`<a class="tile" href="${b.source.url}" target="_blank" rel="noopener noreferrer">Fotos e vídeo de ${b.source.label}<span>↗</span></a>`:''}${rooms}
+  return header(b.name,`#${b.id}-resumo`,b.geo.props.length?'Móveis e objetos':'Parte de dentro',b.roomsNote)+`<main>${all.length?`<p class="progress-label">${ready} de ${all.length} itens prontos</p>${bar(pct(ready,all.length))}`:''}${b.source?`<a class="tile" href="${b.source.url}" target="_blank" rel="noopener noreferrer">Fotos e vídeo de ${b.source.label}<span>↗</span></a>`:''}${rooms}
   <p class="fine">Toque num item para ver as etapas. O total de materiais está em Materiais, na aba Coletar, e as marcas valem nos dois lugares.</p></main>${nav(b,'resumo')}`;
 }
 
@@ -289,6 +308,8 @@ function sheetHTML(b){
     const it=itemsOf(b).find(x=>x.key===id), s=itemSteps(it), done=s.filter(x=>x.done).length, next=s.findIndex(x=>!x.done), un=`${it.q} ${it.q===1?'unidade':'unidades'}`;
     title=it.name; sub=`${un} · ${done} de ${s.length} etapas prontas`; p=pct(done,s.length);
     body=s.map((x,i)=>node(x,i===s.length-1)).join('')+(hasRecipe(it.recipe)?io(Object.entries(it.recipe).map(([r,n])=>[RAW[r][1],`${n*it.q} ${rawName(r)}`]),[[it.icon,un]]):'');
+    if(it.flag==='dlc')body+=`<p class="note">Faz parte do Bubbly Basin, conteúdo pago do jogo.</p>`;
+    if(it.site)body+=`<a class="more site" href="https://pokopiaworld.org/items/${it.site}" target="_blank" rel="noopener noreferrer">Ver a foto do item no Pokopia World ↗</a>`;
     body+=next<0?`<button class="btn white" data-uncheck="${s.map(x=>x.key).join(' ')}">Desmarcar tudo</button>`:`<button class="btn" data-check="${s[next].key}">Concluir etapa ${next+1}</button>`;
   }else if(type==='r'){
     const x=rawList(b).find(q=>q.r===id); title=rawName(id); sub=`${x.total} no total · ${x.done} já separados`; p=pct(x.done,x.total);
@@ -317,7 +338,10 @@ function render(){
   else{sheet.hidden=true;sheet.innerHTML='';sheet.classList.remove('still')}
   document.body.style.overflow=(open&&b)?'hidden':'';
 }
-window.addEventListener('hashchange',()=>{open=null;resetStudio();zoom.hidden=true;render();window.scrollTo(0,0)});
+/* "Ver planta" leva direto às camadas, que ficam abaixo do 3D */
+let toPieces=false;
+const showPieces=()=>{toPieces=false;const e=document.getElementById('pedacos');if(e)e.scrollIntoView();else window.scrollTo(0,0)};
+window.addEventListener('hashchange',()=>{open=null;resetStudio();zoom.hidden=true;render();if(toPieces)showPieces();else window.scrollTo(0,0)});
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-open],[data-close],[data-check],[data-uncheck],[data-chip],[data-plan],[data-layer],[data-side],[data-go],[data-zoom],[data-filter]');
   if(!t)return; const d=t.dataset, {b}=current();
@@ -329,7 +353,7 @@ document.addEventListener('click',e=>{
   else if('plan' in d){ui.plan=d.plan;saveLocal();render()}
   else if('layer' in d){ui.layer=d.layer;saveLocal();render()}
   else if('side' in d){ui.side=d.side;saveLocal();render()}
-  else if('go' in d){open=null; if(d.go==='f')ui.plan='fachada'; else{ui.plan='camada';ui.layer=d.go} saveLocal(); const h='#'+b.id+'-plantas'; if(location.hash===h){render();window.scrollTo(0,0)}else location.hash=h}
+  else if('go' in d){open=null; if(d.go==='f')ui.plan='fachada'; else{ui.plan='camada';ui.layer=d.go} saveLocal(); const h='#'+b.id+'-plantas'; if(location.hash===h){render();showPieces()}else{toPieces=true;location.hash=h}}
   else if('zoom' in d){const x=BUILDS.find(q=>q.id===d.zoom); if(!x){zoom.hidden=true;return}
     zoom.innerHTML=`<button class="x" data-zoom="" aria-label="Fechar imagem">✕</button><div class="scroll"><img src="${photo(x,+d.photo||0)}" alt="Imagem original ampliada"></div><p>Arraste para os lados</p>`; zoom.hidden=false}
   else if('filter' in d){document.querySelectorAll('[data-filter]').forEach(c=>c.classList.toggle('on',c===t));filter()}

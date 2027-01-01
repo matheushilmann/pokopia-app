@@ -13,6 +13,9 @@ const REFUSAL={
   incompleta:'A resposta da IA veio incompleta. Tente de novo.',
   falha:'Não consegui falar com a IA. Confira a conexão e tente de novo.'
 };
+/* lista de itens que vai junto com cada pedido: assim ela muda sem mexer nos modelos do console */
+const catalogText=()=>Object.entries(ITEMS).map(([id,[name,,,site]])=>{const m=name.match(/\((.*)\)$/);return site===id&&m?`${id} = ${m[1]}`:`${id} = ${name}`}).join('; ')
+  +'. Paredes: '+Object.keys(VARIANTS.parede).join(', ')+'. Telhados: '+Object.entries(VARIANTS.telhado).map(([id,v])=>`${id} (${v[0]})`).join(', ')+'. Cercas: '+Object.keys(VARIANTS.cerca).join(', ')+'.';
 const toParts=urls=>urls.map(u=>({mime_type:'image/jpeg',contents:u.slice(u.indexOf(',')+1)}));
 /* aparece no fim da mensagem, para dar para descobrir o motivo pelo celular */
 function errorCode(e){
@@ -28,7 +31,7 @@ function errorReason(e){
   return 'falha';
 }
 /* o principal às vezes fica minutos sem responder: passou do tempo, conta como ocupado */
-const WAIT={main:75000,only:170000,lite:120000};
+const WAIT={main:100000,only:170000,lite:120000};
 async function askOnce(kind,vars,lite,ms){
   let text;
   try{text=await Cloud.generate(kind,vars,lite,ms)}catch(e){console.warn(e);return {error:errorReason(e),code:errorCode(e)||'rede'}}
@@ -50,7 +53,8 @@ const refused=a=>a.recusa?(own(REFUSAL,a.recusa)?a.recusa:'nao_suportado'):null;
 
 const AI={
   async analyze({id,images},opts){
-    const r=await ask('analisar',{imagens:toParts(images)},opts), lite=r.lite;
+    if(!arr(images).length)return {ok:false,reason:'nao_e_pokopia'};
+    const r=await ask('analisar',{catalogo:catalogText(),imagens:toParts(images)},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
     if(!r.answer.construcao)return {ok:false,reason:'incompleta'};
@@ -59,7 +63,7 @@ const AI={
   },
   /* pedido escrito e/ou imagens de outra construção usada como ideia */
   async adjust(build,raw,text,images=[],opts){
-    const r=await ask('ajustar',{pedido:text.replace(/[<>{}]/g,' ').slice(0,400),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
+    const r=await ask('ajustar',{catalogo:catalogText(),pedido:text.replace(/[<>{}]/g,' ').slice(0,400),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
     const next=mergeAnswer(build,raw,r.answer), built=normalize({...next,mats:[]});

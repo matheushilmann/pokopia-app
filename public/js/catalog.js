@@ -55,6 +55,7 @@ const BLOCKS={
   valley:{name:'Tiled roof valley',desc:'Canto de dentro',icon:'valley',unit:'blocos',yield:10,per:[['clay',2]],craft:'2 Squishy clay rendem 10'},
   pillar:{name:'Wooden pillar',desc:'Base, meio e topo',icon:'pillar',unit:'peças (10 de cada)',yield:30,per:[['lumber',6]],craft:'2 Lumber rendem 10 de cada parte'},
   stonef:{name:'Stone flooring',desc:'Piso de pedra',icon:'floor',unit:'blocos',yield:10,per:[['stone',2]],craft:'2 Stone rendem 10'},
+  tile:{name:'Square tiling',desc:'Azulejo',icon:'floor',unit:'blocos',yield:10,per:[['stone',2]],craft:'2 Stone rendem 10',note:'Rendimento de 10 por lote: a conferir.'},
   woodf:{name:'Wooden flooring',desc:'Piso de madeira',icon:'floorw',unit:'blocos',yield:10,per:[['lumber',2]],craft:'2 Lumber rendem 10'},
   fence:{name:'Metal fencing',desc:'Cerca de metal',icon:'fence',unit:'blocos',yield:10,per:[['ingot',2]],craft:'2 Iron ingot rendem 10',note:PC+'Sparkling Skylands, nível ambiental 2.'},
   ladder:{name:'Wooden ladder',desc:'Escada de mão',icon:'ladder',unit:'peças',yield:5,per:[['lumber',2]],craft:'2 Lumber rendem 5',note:PC+'Withered Wasteland, nível ambiental 4.'},

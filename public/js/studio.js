@@ -110,10 +110,9 @@ function nova(){
 }
 function planCard(b){
   const layers=layersOf(b), layer=layers.some(l=>l[0]===ui.layer)?ui.layer:'1';
-  if(ui.plan==='fachada')return planModes()+viewCard(b);
-  if(ui.plan==='3d')return planModes()+card3D();
+  if(planMode()==='fachada')return card3D()+planModes()+viewCard(b);
   const {svg,counts}=planSVG(b,layer);
-  return planModes()+`<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
+  return card3D()+planModes()+`<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
   <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${legend(b,counts)}</div>`;
 }
 /* a planta (ou o último ajuste) veio do modelo reserva */
@@ -134,14 +133,13 @@ function conferir(b){
     <div><span>Terreno</span><b>${b.geo.w} × ${b.geo.d}</b></div>
     <div><span>Blocos de janela</span><b>${count(b,'win')}</b></div>
     <div><span>Portas</span><b>${count(b,'door')/2}</b></div>
-    ${b.geo.decks.length?`<div><span>Plataformas</span><b>${b.geo.decks.length}</b></div>`:''}${b.geo.stairs.length?`<div><span>Escadas</span><b>${b.geo.stairs.length}</b></div>`:''}${b.geo.props.length?`<div><span>Casinhas e objetos prontos</span><b>${b.geo.props.length}</b></div>`:''}
+    ${b.geo.pools.length?`<div><span>Piscina</span><b>${b.geo.pools.map(p=>`${p.x1-p.x0+1} × ${p.y1-p.y0+1}, fundo ${p.depth}`).join('; ')}</b></div>`:''}${b.geo.decks.length?`<div><span>Plataformas</span><b>${b.geo.decks.length}</b></div>`:''}${b.geo.stairs.length?`<div><span>Escadas</span><b>${b.geo.stairs.length}</b></div>`:''}${b.geo.props.length?`<div><span>Objetos na planta</span><b>${b.geo.props.length}</b></div>`:''}
     <div><span>Tipos de material</span><b>${b.mats.length}</b></div>
     ${unknown.length?`<p class="fine"><b>A conferir:</b> ${unknown.join(', ')} (fora do catálogo).</p>`:''}</div>`;
   return head+`<main><div class="strip">${photos}</div>
   ${liteNotice(b)}${draft?summary:''}${planCard(b)}
   <div class="card"><h2>Pedir ajuste</h2><p class="fine">Diga o que mudar ou o que está diferente da foto. Outros assuntos são recusados.</p>
     <textarea id="pedido" maxlength="400" rows="4" placeholder="Ex.: a plataforma da esquerda é mais alta e falta a escada até ela" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
-    <div class="chips">${['Paredes internas rosa','Telhado verde','Mais uma janela'].map(t=>`<button class="chip" data-act="sugestao" data-t="${t}">${t}</button>`).join('')}</div>
     <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado||'Aplicar ajuste'}</button>
     <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
     ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}
@@ -210,7 +208,6 @@ document.addEventListener('click',async e=>{
     reload(); saveObra(id,images); envio.items=[];
     location.hash='#'+id+'-conferir';
   }
-  else if(act==='sugestao'){pedido=t.dataset.t;aviso='';render()}
   else if(act==='ajustar'&&!ocupado){
     if(!pedido.trim()){aviso='Escreva o que mudar na construção.';render();return}
     await askChange(b,pedido,[]);

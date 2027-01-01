@@ -14,7 +14,7 @@ const slug=(v,dash)=>String(v??'').toLowerCase().replace(dash?/[^a-z0-9-]/g:/[^a
 
 function rect(o,w,d){const x=span([o.x0,o.x1],w-1),y=span([o.y0,o.y1],d-1);return x&&y?{x0:x[0],x1:x[1],y0:y[0],y1:y[1]}:null}
 
-const MAXZ=24, SHAPES=['cupula','caixa','arvore'], SIDES=['direita','esquerda','fundos','frente'];
+const MAXZ=24, SHAPES=['cupula','caixa','arvore','objeto'], PROPS_ROOM='Objetos marcados na planta', SIDES=['direita','esquerda','fundos','frente'];
 function cleanGeo(g){
   const w=int(g.w,4,64,30), d=int(g.d,4,64,30), gr=g.ground||{};
   const box=o=>{const r=rect(o||{},w,d);return r};
@@ -32,13 +32,15 @@ function cleanGeo(g){
     open:list(g.open,500).map(o=>{if(!Array.isArray(o)||(o[0]!=='w'&&o[0]!=='d'))return null;const x=span(o[1],w-1),y=span(o[2],d-1),z=span(o[3],MAXZ);return x&&y&&z?[o[0],x,y,z]:null}).filter(Boolean),
     /* escadas: 'mao' sobe reta; 'degraus' avança um bloco a cada subida, para o lado "dir" */
     stairs:list(g.stairs,30).map(o=>{const r=box(o),z=span([o&&o.z0,o&&o.z1],MAXZ);return r&&z?{...r,z0:z[0],z1:z[1],kind:o.kind==='degraus'?'degraus':'mao',dir:SIDES.includes(o.dir)?o.dir:'fundos'}:null}).filter(Boolean),
-    /* objetos prontos: casinhas de kit, árvores no alto e outras peças inteiras */
-    props:list(g.props,30).map(o=>{const r=box(o),h=int(o&&o.h,1,MAXZ);if(!r||!h)return null;
-      const kit=own(KITS,o.item)?KITS[o.item]:null;
-      return {...r,z:int(o.z,0,MAXZ,0),h,item:slug(o.item)||'objeto',kit:kit?o.item:null,name:kit?kit[0]:txt(o.name,60)||'Objeto pronto',
-        shape:SHAPES.includes(o.shape)?o.shape:kit?kit[5]:'caixa',color:colorId(o.color,kit?kit[6]:o.shape==='arvore'?'green':'white')}}).filter(Boolean),
+    /* piscinas: água cavada no chão, com fundo e laterais de azulejo */
+    pools:list(g.pools,10).map(o=>{const r=box(o);return r?{...r,depth:int(o.depth,1,8,2)}:null}).filter(Boolean),
+    /* objetos com lugar na planta: casinhas de kit, árvores no alto, boias, guarda-sóis… */
+    props:list(g.props,80).map(o=>{const r=box(o),h=int(o&&o.h,1,MAXZ);if(!r||!h)return null;
+      const kit=own(KITS,o.item)?KITS[o.item]:null, ref=kit?null:findItem(o.item,o.name);
+      return {...r,z:int(o.z,0,MAXZ,0),h,item:slug(o.item)||'objeto',kit:kit?o.item:null,ref,name:kit?kit[0]:ref?ITEMS[ref][0]:txt(o.name,60)||'Objeto pronto',
+        shape:SHAPES.includes(o.shape)?o.shape:kit?kit[5]:ref?'objeto':'caixa',color:colorId(o.color,kit?kit[6]:o.shape==='arvore'?'green':'white')}}).filter(Boolean),
     ground:{
-      areas:list(gr.areas,80).map(a=>{if(!Array.isArray(a)||!['sand','stone','floor','water'].includes(a[0]))return null;const x=span([a[1],a[2]],w-1),y=span([a[3],a[4]],d-1);return x&&y?[a[0],...x,...y]:null}).filter(Boolean),
+      areas:list(gr.areas,80).map(a=>{if(!Array.isArray(a)||!['sand','stone','floor','water','tile'].includes(a[0]))return null;const x=span([a[1],a[2]],w-1),y=span([a[3],a[4]],d-1);return x&&y?[a[0],...x,...y]:null}).filter(Boolean),
       lowwalls:list(gr.lowwalls,20).map(l=>{const y=int(l&&l.y,0,d-1),s=list(l&&l.segments,20).map(v=>span(v,w-1)).filter(Boolean);return y!==null&&s.length?{y,segments:s,h:int(l.h,1,4,1),color:colorId(l.color,'white')}:null}).filter(Boolean),
       fences:list(gr.fences,20).map(l=>{const y=int(l&&l.y,0,d-1),s=list(l&&l.segments,20).map(v=>span(v,w-1)).filter(Boolean);return y!==null&&s.length?{y,segments:s}:null}).filter(Boolean),
       trees:list(gr.trees,100).map(t=>{if(!Array.isArray(t))return null;const x=span([t[0],t[1]],w-1),y=span([t[2],t[3]],d-1);return x&&y?[...x,...y]:null}).filter(Boolean)
@@ -77,7 +79,7 @@ function world(b){
       const canopy=p.h-trunk, u=p.shape==='arvore'?(k-trunk+.5)/canopy*2-1:k/p.h, r=Math.sqrt(Math.max(0,1-u*u))+.12;
       for(let x=p.x0;x<=p.x1;x++)for(let y=p.y0;y<=p.y1;y++){
         const dx=(x-cx)/rx, dy=(y-cy)/ry, small=rx<=1&&ry<=1;
-        const inside=k<trunk?Math.abs(x-cx)<=.5&&Math.abs(y-cy)<=.5:p.shape==='caixa'||small||Math.hypot(dx,dy)<=r;
+        const inside=k<trunk?Math.abs(x-cx)<=.5&&Math.abs(y-cy)<=.5:p.shape==='caixa'||p.shape==='objeto'||small||Math.hypot(dx,dy)<=r;
         if(inside&&free(x,y,p.z+k,'prop',k<trunk?'brown':p.color))prop.set(K(x,y,p.z+k),i);
       }
     }
@@ -85,6 +87,7 @@ function world(b){
   g.open.forEach(([t,xr,yr,zr])=>{for(let x=xr[0];x<=xr[1];x++)for(let y=yr[0];y<=yr[1];y++)for(let z=zr[0];z<=zr[1];z++)set(x,y,z,t==='w'?'win':'door')});
   const gr=g.ground, ground=new Map();
   gr.areas.forEach(([t,a,c,d,e])=>{for(let x=a;x<=c;x++)for(let y=d;y<=e;y++)ground.set(x+','+y,t)});
+  g.pools.forEach(p=>{for(let x=p.x0;x<=p.x1;x++)for(let y=p.y0;y<=p.y1;y++)ground.set(x+','+y,'pool')});
   const out=new Map();
   gr.lowwalls.forEach(l=>l.segments.forEach(([a,c])=>{for(let x=a;x<=c;x++)for(let z=0;z<l.h;z++){out.set(K(x,l.y,z),'low');tint.set(K(x,l.y,z),l.color)}}));
   gr.fences.forEach(l=>l.segments.forEach(([a,c])=>{for(let x=a;x<=c;x++)out.set(K(x,l.y,0),'fence')}));
@@ -105,10 +108,22 @@ function plasterCounts(b,c){
 }
 
 /* ---------- materiais ---------- */
+const VARIANT_GROUP={plaster:'parede',sloped:'telhado',flat:'telhado',fence:'cerca'}, LOOK_MAT={parede:'wallMat',telhado:'roofMat',cerca:'fenceMat'};
+/* paredes que já têm cor própria: não pedem tinta */
+const NATURAL=/^(wooden|light-wooden|cobblestone|brick|stone-brick|aged-stone|concrete|iron|gold|crystal)-wall$/;
+function variantOf(block,id){
+  const g=VARIANT_GROUP[block], all=g&&VARIANTS[g]; if(!all||!own(all,id))return null;
+  const v=all[id], code=v[v.length-1], name=g==='telhado'?v[block==='flat'?2:1]:v[0];
+  if(v.length<2||id==='plaster-wall'||id==='metal-fencing')return null;
+  const per=Object.entries(readRecipe(code));
+  return {name,per,natural:g==='parede'&&NATURAL.test(id),craft:per.map(([r,n])=>`${n} ${RAW[r][0]}`).join(' + ')+' por lote de 10',note:'Rendimento de 10 por lote: a conferir.',icons:null,out:null,
+    ...(g==='parede'?{desc:'Parede'}:{})};
+}
+const variantFor=(b,block)=>VARIANT_GROUP[block]?b.look[LOOK_MAT[VARIANT_GROUP[block]]]:null;
 function makeMat(m){
-  const k=BLOCKS[m.block], paint=m.paint||null;
+  const base=BLOCKS[m.block], v=variantOf(m.block,m.variant), k=v?{...base,...v}:base, paint=v&&v.natural?null:m.paint||null;
   const make=m.make, lots=Math.ceil(make/k.yield);
-  return {id:m.id,block:m.block,paint,make,calc:m.calc||null,use:m.use||'',
+  return {id:m.id,block:m.block,variant:v?m.variant:null,paint,make,calc:m.calc||null,use:m.use||'',
     name:k.name+(k.colorName&&paint?' '+PALETTE[paint].m:''),
     desc:m.desc||k.desc,icon:(k.icons&&own(k.icons,paint)?k.icons[paint]:k.icon),out:k.out||null,
     unit:make===1&&k.unit==='portas'?'porta':k.unit,craft:k.craft,note:m.note||k.note||'',get:k.per.map(([r,n])=>[r,lots*n])};
@@ -128,17 +143,19 @@ function usage(b){
     else if(t==='roof')add((isRoof(x-1,y)&&isRoof(x+1,y)&&isRoof(x,y-1)&&isRoof(x,y+1)?'flat:':'sloped:')+L.roof);
   });
   w.out.forEach((t,key)=>{if(t==='low')add('plaster:'+w.tint.get(key));else if(t==='fence')add('fence:')});
-  w.ground.forEach(t=>{if(t==='stone')add('stonef:');else if(t==='floor')add('woodf:')});
+  /* piscina: azulejo no fundo e nas laterais */
+  b.geo.pools.forEach(p=>{const pw=p.x1-p.x0+1,pd=p.y1-p.y0+1;add('tile:',pw*pd+2*(pw+pd)*p.depth)});
+  w.ground.forEach(t=>{if(t==='stone')add('stonef:');else if(t==='tile')add('tile:');else if(t==='floor')add('woodf:')});
   return n;
 }
 const withSlack=(q,block)=>Math.ceil((block==='door'?q:q*1.05)/BLOCKS[block].yield)*BLOCKS[block].yield;
 const plasterUse=(b,c)=>{const n=plasterCounts(b,c);return [n.wall&&'Paredes',n.inner&&'divisórias',n.low&&'muro'].filter(Boolean).join(', ')};
 /* sem lista pronta, as quantidades saem do próprio desenho (com 5% de folga) */
 function deriveMats(b){
-  const USE={window:'Janelas',door:'Portas',pillar:'Colunas',flat:'Topo dos telhados',sloped:'Bordas do telhado',fence:'Cercas',stonef:'Calçada',woodf:b.geo.decks.length?'Plataformas e piso de dentro':'Piso de dentro',ladder:'Escadas de mão',steps:'Escadas de degraus'};
+  const USE={window:'Janelas',door:'Portas',pillar:'Colunas',flat:'Topo dos telhados',sloped:'Bordas do telhado',fence:'Cercas',stonef:'Calçada',tile:b.geo.pools.length?'Fundo e laterais da piscina e piso de azulejo':'Piso de azulejo',woodf:b.geo.decks.length?'Plataformas e piso de dentro':'Piso de dentro',ladder:'Escadas de mão',steps:'Escadas de degraus'};
   return Object.entries(usage(b)).map(([key,q])=>{
     const [block,paint]=key.split(':'), k=BLOCKS[block];
-    return makeMat({id:paint&&k.colorName?block+'-'+paint:block,block,paint:paint||null,make:withSlack(q,block),
+    return makeMat({id:paint&&k.colorName?block+'-'+paint:block,block,variant:variantFor(b,block),paint:paint||null,make:withSlack(q,block),
       use:block==='plaster'?plasterUse(b,paint):USE[block],calc:block==='plaster'?'wall':block==='window'?'win':null});
   });
 }
@@ -149,7 +166,7 @@ function nextMats(oldMats,prev,next){
   Object.keys(after).filter(k=>k.startsWith('plaster:')).forEach(key=>{
     const c=key.split(':')[1], olds=oldMats.filter(m=>m.block==='plaster'&&m.paint===c), same=before[key]===after[key]&&olds.length;
     if(same)out.push(...olds);
-    else out.push({id:olds[0]?olds[0].id:'plaster-'+c,block:'plaster',paint:c,make:withSlack(after[key],'plaster'),use:plasterUse(next,c),calc:'wall'});
+    else out.push({id:olds[0]?olds[0].id:'plaster-'+c,block:'plaster',variant:L.wallMat,paint:c,make:withSlack(after[key],'plaster'),use:plasterUse(next,c),calc:'wall'});
   });
   oldMats.filter(m=>m.block!=='plaster').forEach(m=>{
     const paint=paintOf(m), was=before[m.block+':'+(m.paint||'')]||0, is=after[m.block+':'+(paint||'')]||0;
@@ -158,7 +175,7 @@ function nextMats(oldMats,prev,next){
   /* bloco que não existia na lista e passou a ser usado */
   Object.keys(after).forEach(key=>{
     const [block,paint]=key.split(':');
-    if(block!=='plaster'&&!before[key]&&!oldMats.some(m=>m.block===block))out.push({id:block,block,paint:paint||null,make:withSlack(after[key],block),use:'Parte nova da construção'});
+    if(block!=='plaster'&&!before[key]&&!oldMats.some(m=>m.block===block))out.push({id:block,block,variant:variantFor(next,block),paint:paint||null,make:withSlack(after[key],block),use:'Parte nova da construção'});
   });
   return out;
 }
@@ -177,7 +194,8 @@ function autoSteps(b){
   if(g.decks.length||g.stairs.length)s.push(['Plataformas e escadas','Levante as colunas, faça o piso de cada plataforma e só depois encaixe as escadas. Confira a camada de cada uma nas plantas.',String(Math.min(f,(g.decks[0]?g.decks[0].z:0)+1))]);
   if(g.roofs.length)s.push(['Telhados','Bordas inclinadas e topo com telha plana. Ajuste os cantos no jogo.','t']);
   s.push(['Janelas e portas','Confira cada parede em Fachadas.','f'],['Área externa','Piso, muros, cercas e árvores.','g']);
-  if(g.props.length)s.push(['Casinhas e objetos prontos','Coloque cada peça onde o número dela aparece na planta. As casinhas são kits da loja do PC.','d']);
+  if(g.pools.length)s.splice(2,0,['Cavar a piscina',`Marque o retângulo na planta do chão, cave ${g.pools.map(p=>p.depth).join(' e ')} de profundidade, forre o fundo e as laterais com azulejo e encha de água.`,'g']);
+  if(g.props.length)s.push(['Objetos da planta','Coloque cada peça onde o número dela aparece na planta. As casinhas prontas são kits da loja do PC.','d']);
   if(b.roomsOwn.length)s.push(['Parte de dentro','Coloque os móveis de cada cômodo pela lista.','d']);
   return s;
 }
@@ -191,13 +209,14 @@ function normalize(r){
   const id=slug(r&&r.id);
   if(!id||id==='home'||id==='nova'||!r.geo)return null;
   const geo=cleanGeo(r.geo);
-  if(!['walls','roofs','decks','props'].some(k=>geo[k].length))return null;
+  if(!['walls','roofs','decks','props','pools'].some(k=>geo[k].length))return null;
   const L=r.look||{}, src=r.source;
   const b={id,geo,name:txt(r.name,80)||'Construção sem nome',
     size:txt(r.size,60)||`Terreno ${geo.w}×${geo.d}`,roomsLabel:txt(r.roomsLabel,40),
     photos:list(r.photos,8).map(photoUrl).filter(Boolean),
     source:src&&typeof src.url==='string'&&/^https:\/\/[^\s"'<>\\]+$/.test(src.url)?{url:src.url,label:txt(src.label,60)||'origem'}:null,
-    look:{wall:colorId(L.wall,'white'),inner:colorId(L.inner,colorId(L.wall,'white')),roof:colorId(L.roof,'blue'),trim:colorId(L.trim,'white'),pillar:colorId(L.pillar,'white')},
+    look:{wall:colorId(L.wall,'white'),inner:colorId(L.inner,colorId(L.wall,'white')),roof:colorId(L.roof,'blue'),trim:colorId(L.trim,'white'),pillar:colorId(L.pillar,'white'),
+      ...Object.fromEntries(Object.entries(LOOK_MAT).map(([g,k])=>[k,own(VARIANTS[g],L[k])?L[k]:null]))},
     tip:txt(r.tip,500),roomsNote:txt(r.roomsNote,120),
     disclaimer:txt(r.disclaimer,300)||'Medidas e quantidades são estimativas feitas pelas imagens.'};
   /* a marca de cada móvel usa cômodo + item + quantidade: se um ajuste muda a
@@ -206,15 +225,18 @@ function normalize(r){
   b.rooms=list(r.rooms,20).map(room=>Array.isArray(room)?[txt(room[0],80),list(room[1],60).map(e=>{
     if(!Array.isArray(e))return null;
     const [item,q,label]=e, qty=int(q,1,999,1), key=itemKey(room[0],item,qty);
-    if(own(ITEMS,item)){const [name,icon,recipe]=ITEMS[item];return [icon,txt(label,80)||name,qty,recipe,key]}
+    const ref=findItem(item,label);
+    if(ref){const [name,icon,recipe,site,flag]=ITEMS[ref];return [icon,own(ITEMS,item)&&txt(label,80)||name,qty,recipe,key,false,site,flag]}
     return ['unknown',txt(label,80)||txt(item,80)||'Item sem nome',qty,'unknown',key];
   }).filter(Boolean)]:null).filter(Boolean);
   b.roomsOwn=b.rooms;
   if(geo.props.length){
     const all=new Map();
-    geo.props.forEach(p=>{const k=p.kit||p.item+p.name;all.set(k,{p,q:(all.get(k)||{q:0}).q+1})});
-    b.rooms=[...b.rooms,['Casinhas e objetos prontos',[...all.values()].map(({p,q})=>
-      [p.kit?'coop':p.shape==='arvore'?'plant':'unknown',p.name,q,p.kit?KITS[p.kit][1]:p.shape==='arvore'?null:'unknown',itemKey('prontos',p.item,q),!!p.kit])]];
+    geo.props.forEach(p=>{const k=p.kit||p.ref||p.item+p.name;all.set(k,{p,q:(all.get(k)||{q:0}).q+1})});
+    b.rooms=[...b.rooms,[PROPS_ROOM,[...all.values()].map(({p,q})=>{
+      const it=p.ref?ITEMS[p.ref]:null;
+      return [it?it[1]:p.kit?'coop':p.shape==='arvore'?'plant':'unknown',p.name,q,it?it[2]:p.kit?KITS[p.kit][1]:p.shape==='arvore'?null:'unknown',itemKey('prontos',p.item,q),!!p.kit,it&&it[3],it&&it[4]];
+    })]];
   }
   b.roomsLabel=b.roomsLabel||`${b.roomsOwn.length} ${b.roomsOwn.length===1?'cômodo':'cômodos'}`;
   const ids=new Set();
@@ -222,7 +244,7 @@ function normalize(r){
     const mid=slug(m&&m.id,true), make=int(m&&m.make,1,99999);
     if(!mid||ids.has(mid)||!own(BLOCKS,m.block)||!make)return null;
     ids.add(mid);
-    return makeMat({id:mid,block:m.block,paint:colorId(m.paint),make,use:txt(m.use,120),desc:txt(m.desc,120),note:txt(m.note,200),
+    return makeMat({id:mid,block:m.block,variant:m.variant,paint:colorId(m.paint),make,use:txt(m.use,120),desc:txt(m.desc,120),note:txt(m.note,200),
       calc:m.calc==='wall'||m.calc==='win'?m.calc:null});
   }).filter(Boolean);
   b.mats=mats.length?mats:deriveMats(b);
