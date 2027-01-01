@@ -158,12 +158,11 @@ Imagens de ideia (pode não haver nenhuma):
 ${loop}`
 };
 fs.mkdirSync('templates',{recursive:true});
-/* a configuração vai sem as linhas ---: o campo do console já tem as dele */
+/* um arquivo por modelo, no formato que o comando de publicar do Firebase lê */
 /* o reserva é igual, só muda a linha do modelo */
 const reserva=t=>({...t,front:t.front.replace(MODEL,RESERVA)});
 for(const [id,t] of [['pokopia-analisar-v1',analisar],['pokopia-ajustar-v1',ajustar],
   ['pokopia-analisar-lite-v1',reserva(analisar)],['pokopia-ajustar-lite-v1',reserva(ajustar)]]){
-  fs.writeFileSync(`templates/${id}.configuracao.txt`,t.front+'\n');
-  fs.writeFileSync(`templates/${id}.comando.txt`,t.body+'\n');
+  fs.writeFileSync(`templates/${id}.prompt`,`---\n${t.front}\n---\n${t.body}\n`);
   console.log('templates/'+id+' ok');
 }

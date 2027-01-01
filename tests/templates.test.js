@@ -17,9 +17,8 @@ function conferir(s, onde) {
   for (const [nome, filho] of Object.entries(s.properties)) conferir(filho, `${onde}.${nome}`);
 }
 for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1', 'pokopia-analisar-lite-v1', 'pokopia-ajustar-lite-v1']) {
-  const front = fs.readFileSync(`templates/${id}.configuracao.txt`, 'utf8').replace(/input:[\s\S]*?(?=output:)/, '');
-  assert.ok(!/^---/m.test(front), id + ': as linhas --- já estão no campo do console');
-  const body = fs.readFileSync(`templates/${id}.comando.txt`, 'utf8');
+  const [, config, body] = /^---\n([\s\S]*?\n)---\n([\s\S]+)$/.exec(fs.readFileSync(`templates/${id}.prompt`, 'utf8').replace(/\r/g, ''));
+  const front = config.replace(/input:[\s\S]*?(?=output:)/, '');
   const out = await dp.render('---\n' + front + '---\n' + body, { input: { catalogo: 'swim-ring = boia', pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
   const s = out.output.schema;
   conferir(s, id);
