@@ -1,0 +1,139 @@
+/* Abre o app num navegador de verdade, no celular e no computador, e usa as telas
+   principais. O Firebase e a IA são de mentira (falso-firebase.js): nada vai para a
+   internet nem gasta cota. Se algo quebrar, mostra onde e guarda um print em tests/falhas. */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const regras = JSON.parse(fs.readFileSync('firebase.json', 'utf8')).hosting.headers.filter(r => r.source === '/').flatMap(r => r.headers);
+const servidor = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x').pathname;
+  if (url === '/__/firebase/init.json') return res.end('{"apiKey":"fake","projectId":"demo-pokopia","appId":"1:1:web:1","authDomain":"demo"}');
+  const arquivo = url === '/vendor/firebase.js' ? 'tests/falso-firebase.js' : path.join('public', url === '/' ? 'index.html' : url);
+  if (!fs.existsSync(arquivo)) { res.writeHead(404); return res.end(); }
+  /* mesma política de segurança do site publicado */
+  if (url === '/') regras.forEach(h => res.setHeader(h.key, h.value));
+  res.setHeader('Content-Type', TIPOS[path.extname(arquivo)] || 'application/octet-stream');
+  res.end(fs.readFileSync(arquivo));
+});
+
+async function abrirNavegador() {
+  if (process.env.NAVEGADOR) return chromium.launch({ executablePath: process.env.NAVEGADOR });
+  for (const channel of ['chrome', 'msedge']) try { return await chromium.launch({ channel }); } catch { /* tenta o próximo */ }
+  return null;
+}
+
+let falhas = 0, atual = '', feito = '';
+async function parte(nome, tamanho, usar) {
+  const ctx = await navegador.newContext({ viewport: tamanho, serviceWorkers: 'block' });
+  await ctx.route(u => u.hostname !== '127.0.0.1', r => r.fulfill({ body: '', contentType: 'text/css' }));
+  const pg = await ctx.newPage(), erros = [];
+  pg.setDefaultTimeout(10000);
+  pg.on('pageerror', e => erros.push('erro no código: ' + e.message));
+  pg.on('console', m => m.text().includes('Content Security Policy') && erros.push('bloqueado pela segurança: ' + m.text()));
+  const t = {
+    pg, H: 'text=Minhas construções',
+    ir: async h => { await pg.goto(ORIGEM + '/#' + h); await pg.waitForTimeout(150); },
+    texto: (s = '#app') => pg.innerText(s),
+    banco: () => pg.evaluate(() => JSON.parse(localStorage.getItem('fakedb'))),
+    /* o desenho 3D tem que ter tinta, não só existir */
+    tem3D: () => pg.evaluate(() => { const c = document.getElementById('iso'); if (!c) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 40) if (d[i]) n++; return n > d.length / 40 * .2; }),
+    async ok(oque, certo) {
+      atual = oque;
+      if (!await certo) throw new Error('não aconteceu o esperado');
+      if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('a tela ficou mais larga que o aparelho');
+      if (erros.length) throw new Error(erros.join(' | '));
+      console.log(`OK   ${nome}: ${oque}`); atual = ''; feito = oque;
+    },
+    async nova() {
+      await t.ir('nova'); await pg.setInputFiles('#arquivos', 'public/assets/futaba.jpg'); await pg.waitForSelector('.thumbs img');
+      await pg.click('[data-act="analisar"]'); await pg.waitForSelector('[data-act="salvar"]'); await pg.waitForTimeout(150);
+    }
+  };
+  try {
+    atual = 'entrar';
+    await pg.goto(ORIGEM); await pg.waitForSelector('text=Entrar com Google');
+    await pg.evaluate(() => { localStorage.setItem('fakedb', JSON.stringify({ 'allow/eu@exemplo.com': { ok: true } })); window.__email = 'eu@exemplo.com'; });
+    await pg.click('#gate .btn'); await pg.waitForSelector(t.H);
+    await usar(t);
+    await t.ok('tudo o que foi gravado cabe nas regras do banco', pg.evaluate(() => !window.__ruleBreaks.length));
+  } catch (e) {
+    falhas++;
+    const foto = `tests/falhas/${nome}.png`;
+    fs.mkdirSync('tests/falhas', { recursive: true });
+    await pg.screenshot({ path: foto }).catch(() => {});
+    console.log(`\nQUEBROU  ${nome}: ${atual || 'logo depois de "' + feito + '"'}\n         ${[e.message.split('\n')[0], ...erros].join('\n         ')}\n         print: ${foto}\n`);
+  }
+  await ctx.close();
+}
+
+await new Promise(r => servidor.listen(0, '127.0.0.1', r));
+const ORIGEM = 'http://127.0.0.1:' + servidor.address().port;
+const navegador = await abrirNavegador();
+if (!navegador) {
+  console.log('Não achei o Chrome nem o Edge: as telas NÃO foram testadas.');
+  process.exit(process.env.CI ? 1 : 0);
+}
+
+await parte('acesso', { width: 390, height: 844 }, async t => {
+  await t.pg.click('[data-act="sair"]'); await t.pg.waitForSelector('text=Entrar com Google');
+  await t.pg.evaluate(() => { window.__email = 'estranho@exemplo.com'; }); await t.pg.click('#gate .btn');
+  await t.pg.waitForSelector('text=Sem acesso');
+  await t.ok('quem não está na lista não entra', t.pg.isHidden('#app'));
+});
+
+await parte('celular', { width: 390, height: 844 }, async t => {
+  const { pg } = t;
+  await t.ok('início mostra a Escola Futaba', (await t.texto()).includes('Escola Futaba'));
+  for (const [tela, palavra] of [['resumo', 'Lista de materiais'], ['materiais', 'Plaster wall'], ['plantas', 'Projeto em 3D'], ['passos', 'Subir as paredes'], ['dentro', 'Sala de aula 1'], ['conferir', 'Pedir ajuste']]) {
+    await t.ir('futaba-' + tela); await t.ok('abre ' + tela, (await t.texto()).includes(palavra));
+  }
+  await t.ir('futaba-plantas'); await t.ok('3D desenhado', t.tem3D());
+  await pg.click('[data-layer="4"]'); await t.ok('troca de camada', (await t.texto()).includes('Camada 4'));
+  await pg.click('[data-plan="fachada"]'); await t.ok('fachadas', (await t.texto()).includes('66 blocos de janela'));
+  await t.ir('futaba-materiais'); await pg.click('[data-open="m:wallp"]'); await pg.click('.panel .node'); await pg.waitForTimeout(100);
+  await t.ok('marca uma etapa e guarda na conta', Object.keys((await t.banco())['users/eu/estado/progresso'].marcas).some(k => k.startsWith('futaba_wallp_')));
+  await pg.click('.panel .x');
+  await t.ir('nova'); await pg.setInputFiles('#arquivos', 'package.json'); await pg.waitForTimeout(150);
+  await t.ok('recusa arquivo que não é foto nem vídeo', (await t.texto()).includes('Só aceito fotos'));
+  await t.nova(); await t.ok('analisa a foto e mostra para conferir', await t.tem3D() && (await t.texto()).includes('Salvar construção'));
+  await pg.fill('#pedido', 'me conta uma piada'); await pg.click('[data-act="ajustar"]'); await pg.waitForSelector('.msg');
+  await t.ok('pedido fora do jogo é barrado', (await t.texto('.msg')).includes('Só ajusto'));
+  await pg.fill('#pedido', 'mais uma janela'); await pg.click('[data-act="ajustar"]'); await pg.waitForSelector('.hist');
+  await t.ok('ajuste aparece no histórico', (await t.texto('.hist')).includes('Janelas'));
+  await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(150); await t.ok('desfaz o ajuste', await pg.locator('.hist').count() === 0);
+  await pg.click('[data-act="salvar"]'); await pg.waitForSelector('text=Lista de materiais');
+  await pg.click('[data-act="renomear"]'); await pg.fill('#nome', 'Minha casa'); await pg.click('[data-act="salvar-nome"]');
+  await t.ok('troca o nome', await t.texto('.hero h1') === 'Minha casa');
+  await pg.click('[data-act="excluir"]'); await pg.click('[data-act="desfazer-exclusao"]'); await pg.waitForTimeout(150);
+  await t.ok('desfaz a exclusão', (await t.texto()).includes('Minha casa') && await pg.locator('.trash').count() === 0);
+  await pg.click('text=Minha casa'); await pg.click('[data-act="excluir"]'); await pg.click('.trash'); await pg.click('[data-act="restaurar"]');
+  await pg.waitForSelector('.hero h1'); await t.ok('restaura de Excluídas', await t.texto('.hero h1') === 'Minha casa');
+  await pg.click('[data-act="excluir"]'); await pg.click('.trash'); await pg.click('[data-act="excluir-agora"]');
+  await t.ok('apagar de vez pede confirmação', (await t.texto()).includes('Toque de novo')); await pg.click('[data-act="excluir-agora"]'); await pg.waitForTimeout(150);
+  await t.ok('apaga de vez do banco', !Object.keys(await t.banco()).some(k => k.includes('/obras/obra')));
+  await t.ir('home'); await pg.reload(); await pg.waitForSelector(t.H); await t.ok('abre de novo depois de tudo isso', (await t.texto()).includes('Escola Futaba'));
+});
+
+await parte('computador', { width: 1440, height: 900 }, async t => {
+  const { pg } = t;
+  await pg.click('.build'); await pg.waitForSelector('.mesa');
+  await t.ok('passos, 3D e materiais na mesma tela', await t.tem3D() && await pg.isVisible('.steps .now') && await pg.isVisible('.mats'));
+  await pg.click('.ref'); await t.ok('foto original abre no meio', (await pg.locator('.pic img').boundingBox()).width > 600);
+  await pg.click('.steps .now [data-stepdone]'); await pg.click('.mats .ck');
+  await t.ok('marca passo e material com a foto aberta', await pg.isVisible('.pic') && await pg.locator('.steps .done').count() === 1 && await pg.locator('.mats .done').count() === 1);
+  await pg.click('.ref'); await pg.click('[data-desk="cut:2"]'); await t.ok('3D até a camada 2', (await t.texto('.tools')).includes('até a camada 2'));
+  await pg.click('[data-desk="stage:camada"]'); await t.ok('camadas', pg.isVisible('.flat svg'));
+  await pg.click('[data-desk="stage:fachada"]'); await t.ok('fachadas', (await t.texto('.walls')).includes('66 blocos de janela'));
+  for (const aba of ['col', 'pin', 'mov', 'fab']) { await pg.click(`[data-desk="right:${aba}"]`); await t.ok('aba de material ' + aba, await pg.locator('.mats li').count() > 0); }
+  await pg.click('.mt'); await t.ok('receita do material', pg.isVisible('.panel')); await pg.keyboard.press('Escape');
+  await t.nova(); await t.ok('conferir antes de salvar', (await t.texto()).includes('Em conferência')); await pg.click('[data-act="salvar"]'); await pg.waitForSelector('.steps');
+  await pg.setViewportSize({ width: 1024, height: 700 }); await pg.waitForTimeout(200);
+  await t.ok('cabe numa janela pequena', pg.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+});
+
+await navegador.close(); servidor.close();
+console.log(falhas ? `\n${falhas} ${falhas === 1 ? 'parte quebrou' : 'partes quebraram'}. Não publique antes de corrigir.` : '\nTodas as telas funcionando.');
+process.exit(falhas ? 1 : 0);

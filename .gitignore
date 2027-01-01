@@ -5,3 +5,4 @@ public/vendor/
 *.log
 serviceAccount*.json
 .env
+tests/falhas/

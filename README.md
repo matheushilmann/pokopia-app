@@ -21,7 +21,7 @@ Requer Node.js 24.12 ou mais novo.
 
 ```
 npm install
-npm test             # confere os modelos da IA
+npm test             # confere os modelos da IA e abre as telas num navegador de verdade (Chrome ou Edge)
 npm run build        # monta public/vendor/firebase.js
 npm run test:rules   # testa as regras do banco (requer Java 25)
 ```
@@ -32,7 +32,10 @@ Publicação, em um projeto Firebase já configurado:
 
 ```
 npx firebase deploy --only "hosting,firestore:rules" --project SEU-ID
+npx firebase deploy --only "ailogic:templates" --project SEU-ID   # instruções da IA
 ```
+
+Os testes rodam antes de publicar o site. Se uma tela quebrar, a publicação para.
 
 ## Estrutura
 
