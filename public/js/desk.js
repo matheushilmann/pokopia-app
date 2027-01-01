@@ -37,10 +37,10 @@ function deskSteps(b){
 }
 function deskLeftPanel(b,draft){
   const error=saveError?`<p class="msg" role="alert">${saveError}</p>`:'', changes=historyCard(b), n=obras[b.id]?obras[b.id].versions.length-1:0;
-  if(draft)return `<div class="ttl"><h2>Conferir</h2></div><div class="scroll" data-keep="l">${error}<p class="lead">Compare o desenho com a foto original e peça os ajustes que faltarem. Depois, salve.</p>${liteNotice(b)}${summaryCard(b)}${changes}</div>`;
+  if(draft)return `<div class="ttl"><h2>Conferir</h2></div><div class="scroll" data-keep="l">${error}<p class="lead">Compare o desenho com a foto original e peça os ajustes que faltarem. Depois, salve.</p>${liteNotice(b)}${summaryCard(b)}${fielCard(b)}${changes}</div>`;
   const fixes=deskLeft==='ajustes', notice=liteNotice(b);
   return deskTabs([['passos','Passo a passo'],['ajustes','Ajustes'+(n?` (${n})`:'')]],fixes?'ajustes':'passos','left')
-    +`<div class="scroll" data-keep="l${fixes?'a':'p'}">${error}${fixes?notice+(changes||'<p class="lead">Nenhum ajuste feito. Escreva o que mudar no campo embaixo do desenho.</p>')
+    +`<div class="scroll" data-keep="l${fixes?'a':'p'}">${error}${fixes?notice+fielCard(b)+(changes||'<p class="lead">Nenhum ajuste feito. Escreva o que mudar no campo embaixo do desenho.</p>')
       :(notice?`<p class="tip">Planta feita pelo ${nomeModelo('reserva')}. <button class="more" data-desk="left:ajustes">Ver opções</button></p>`:'')+deskSteps(b)}</div>`;
 }
 
@@ -101,7 +101,7 @@ function mesa(b,tab){
       :`<button class="ref" data-desk="photo:0"><img src="${photo(b)}" alt=""><span>Ver foto original${b.photos.length>1?` (${b.photos.length})`:''}</span></button>`}
       <div class="ask">${ocupado?esperaCard(ocupado):(aviso?`<p class="msg" role="alert">${aviso}</p>`:'')+(escolha?escolhaCard(b):'')}
         <div class="askbox"><textarea id="pedido" maxlength="400" rows="1" placeholder="Peça um ajuste: telhado verde, mais uma janela…" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
-        <label class="btn white pick" title="Anexar foto ou vídeo de outra construção como ideia">Anexar ideia<input type="file" id="ideia" accept="image/*,video/*"></label>
+        <label class="btn white pick" title="Foto ou vídeo de outra construção. Também dá para colar com Ctrl+V ou arrastar">Anexar ideia<input type="file" id="ideia" accept="image/*,video/*"></label>
         <button class="btn" data-act="ajustar"${ocupado||escolha?' disabled':''}>Ajustar</button></div></div>
     </div></section>
   <section class="side right" aria-label="Materiais">${deskRightPanel(b)}</section></div>`;

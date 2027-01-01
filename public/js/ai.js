@@ -46,7 +46,7 @@ const CORES=/\b(cor|cores|pint\w*|amarel\w*|azu\w*|rosas?|branc\w*|vermelh\w*|ve
 const OBRAS=/\b(coloc\w*|adicion\w*|acrescent\w*|inclu\w*|falt\w*|mais|maior|menor|tir\w*|remov\w*|nov[ao]s?)\b/;
 /* p = {kind, imagens, texto, planta}: imagens é a quantidade, planta o tamanho do texto dela */
 function pesar(p){
-  if(p.kind==='analisar')return {tipo:p.imagens>1?'fotos':'foto',peso:1+.12*Math.max(0,p.imagens-2)};
+  if(p.kind==='analisar')return {tipo:p.imagens>1?'fotos':'foto',peso:1+.12*Math.max(0,p.imagens-2)+.15*(p.exemplos||0)};
   const t=plainText(p.texto);
   if(!p.imagens&&CORES.test(t)&&!OBRAS.test(t))return {tipo:'cor',peso:1};
   const partes=t.split(/[,;.\n]|\be\b|\btambem\b/).filter(x=>x.trim().length>3).length;
@@ -62,7 +62,7 @@ function anotarTempo(qual,p,seg){
   tempos[k]=[...(tempos[k]||[]),Math.round(seg/peso)].slice(-9);
   try{localStorage.setItem(TEMPOS_LS,JSON.stringify(tempos))}catch(e){}
 }
-const tamanho=(kind,v)=>({kind,imagens:(v.imagens||[]).length,texto:v.pedido||'',planta:(v.planta||'').length});
+const tamanho=(kind,v)=>({kind,imagens:(v.imagens||[]).length,texto:v.pedido||'',planta:(v.planta||'').length,exemplos:(v.exemplos||[]).length});
 function comecarEspera(qual,p,trocar){
   acabarEspera();
   espera={qual,desde:Date.now(),previsto:previsao(qual,p),trocar};
@@ -108,7 +108,8 @@ const refused=a=>a.recusa?(own(REFUSAL,a.recusa)?a.recusa:'nao_suportado'):null;
 const AI={
   async analyze({id,images},opts){
     if(!arr(images).length)return {ok:false,reason:'nao_e_pokopia'};
-    const r=await ask('analisar',{catalogo:catalogText(),imagens:toParts(images)},opts), lite=r.lite;
+    const exemplos=arr(opts&&opts.exemplos);
+    const r=await ask('analisar',{catalogo:catalogText(),imagens:toParts(images),...(exemplos.length?{exemplos}:{})},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
     if(!r.answer.construcao)return {ok:false,reason:'incompleta'};

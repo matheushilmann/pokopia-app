@@ -214,7 +214,7 @@ function home(){
   ${BUILDS.map(many&&!WIDE.matches?mini:card).join('')}
   <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a>
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
-  ${TRASH.length?`<a class="tile trash" href="#excluidas">Excluídas (${TRASH.length})<span>→</span></a>`:''}${Cloud.admin?'<a class="tile trash" href="#prova">Testar IA<span>→</span></a>':''}</main>${undoBar()}`;
+  ${TRASH.length?`<a class="tile menor trash" href="#excluidas">Excluídas (${TRASH.length})<span>→</span></a>`:''}<a class="tile menor" href="#copia">Cópia de segurança<span>→</span></a>${Cloud.admin?'<a class="tile menor" href="#prova">Testar IA<span>→</span></a>':''}</main>${undoBar()}`;
 }
 /* aviso com "Desfazer" logo depois de excluir; some sozinho, e a construção continua em Excluídas */
 let justTrashed='', undoTimer=0;
@@ -350,7 +350,7 @@ function sheetHTML(b){
 function current(){
   const [id,tab]=location.hash.slice(1).split('-');
   const b=BUILDS.find(x=>x.id===id);
-  return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'||id==='excluidas'||id==='prova'&&Cloud.admin?id:'home'};
+  return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'||id==='excluidas'||id==='copia'||id==='prova'&&Cloud.admin?id:'home'};
 }
 /* a tela é refeita a cada mudança: devolve o cursor e, no computador, também o foco e a rolagem dos painéis */
 function keepPlace(wide){
@@ -367,7 +367,7 @@ function render(){
   if(!started)return;
   const {b,tab}=current(), wide=WIDE.matches, back=keepPlace(wide);
   document.body.classList.toggle('na-mesa',!!b&&wide);
-  app.innerHTML=!b?({nova,excluidas,prova:telaProva}[tab]||home)():wide?mesa(b,tab):({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
+  app.innerHTML=!b?({nova,excluidas,copia:telaCopia,prova:telaProva}[tab]||home)():wide?mesa(b,tab):({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
   back();
   const cv=document.getElementById('iso'); if(b&&wide)deskDraw(b); else if(cv)draw3D(b,cv); else if(tab==='prova')desenharProva();
   if(open&&b){const old=sheet.querySelector('.panel'), top=old?old.scrollTop:0; sheet.innerHTML=sheetHTML(b); sheet.hidden=false; sheet.querySelector('.panel').scrollTop=top; if(old)sheet.classList.add('still')}

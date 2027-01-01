@@ -172,12 +172,53 @@ await parte('testar-ia', { width: 390, height: 844 }, async t => {
   await pg.click('[data-prova="tudo:"]'); await pg.waitForFunction(() => !prova.caso && document.querySelectorAll('.pontos').length === CASOS.length, null, { timeout: 30000 });
   const erradas = await pg.locator('.pontos .nao').allInnerTexts();
   await t.ok('resposta boa passa em todos os casos' + (erradas.length ? ' (' + erradas + ')' : ''), !erradas.length);
+  await pg.evaluate(() => { marcarFiel('futaba', true); reload(); render(); }); await pg.click('[data-prova="ex:"]');
+  const comEx = async caso => { await pg.click(`[data-prova="caso:${caso}"]`); await pg.waitForFunction(() => !prova.caso); return pg.evaluate(() => (window.__calls.at(-1).vars.exemplos || []).length); };
+  await t.ok('com exemplos: ajuda nos outros casos, mas não cola no próprio', await comEx('piscina') === 1 && await comEx('futaba') === 0 && (await t.texto('.placar')).includes('Principal com exemplos'));
+  await pg.evaluate(() => { resetBase('futaba'); reload(); render(); }); await pg.waitForTimeout(100);
   await t.ok('não cria construção', !Object.keys(await t.banco()).some(k => k.includes('/obras/')));
   /* o caso do Helium: sem foto nenhuma, a IA inventa uma casa */
   await pg.evaluate(() => { window.__boaIA = null; }); await pg.click('[data-prova="caso:vazio"]'); await pg.waitForFunction(() => !prova.caso);
   await t.ok('IA que inventa casa sem foto é reprovada', (await t.texto('.caso')).includes('0 de 3'));
   await pg.evaluate(() => { window.__fail = 'quota'; }); await pg.click('[data-prova="tudo:"]'); await pg.waitForSelector('.msg');
   await t.ok('sem cota: para e avisa, sem reprovar', (await t.texto('.msg')).includes('limite gratuito'));
+});
+
+/* cola ou solta uma foto de verdade, como o navegador faz */
+const entregar = (pg, tipo) => pg.evaluate(async tipo => {
+  const f = new File([await (await fetch('assets/futaba.jpg')).blob()], 'print.jpg', { type: 'image/jpeg' }), dt = new DataTransfer(); dt.items.add(f);
+  if (tipo === 'paste') return document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  for (const t of ['dragenter', 'dragover', 'drop']) document.body.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
+}, tipo);
+await parte('colar-aprovar-copia', { width: 1440, height: 900 }, async t => {
+  const { pg } = t, fotos = () => pg.locator('.thumbs img').count();
+  await t.ir('nova'); await entregar(pg, 'paste'); await pg.waitForSelector('.thumbs img'); await entregar(pg, 'drop'); await pg.waitForFunction(() => document.querySelectorAll('.thumbs img').length === 2);
+  await t.ok('colar e arrastar imagens', await fotos() === 2 && await pg.evaluate(() => !document.body.classList.contains('soltar')));
+  await t.ir('home'); await t.ir('nova'); await pg.locator('.thumbs button').first().click(); await pg.click('[data-act="analisar"]'); await pg.click('.modelo.principal'); await pg.waitForSelector('[data-act="salvar"]');
+  await t.ok('sem nada aprovado não manda exemplo', pg.evaluate(() => !window.__calls.at(-1).vars.exemplos));
+  await pg.click('[data-act="fiel"][data-id="true"]'); await pg.click('[data-act="salvar"]'); await pg.waitForSelector('.steps'); await pg.reload(); await pg.waitForSelector('.steps');
+  const id = await pg.evaluate(() => current().b.id);
+  await t.ok('aprovação fica guardada', pg.evaluate(i => fiel(i) === true, id));
+  await entregar(pg, 'paste'); await pg.waitForSelector('.escolha'); await t.ok('colar na construção vira ideia para o ajuste', pg.evaluate(() => escolha.imagens.length === 1)); await pg.click('[data-act="desistir"]');
+  await t.ir('nova'); await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 50; c.getContext('2d').fillRect(0, 0, 50, 50); envio.items = [{ url: c.toDataURL('image/jpeg'), kind: 'foto' }]; render(); });
+  await pg.click('[data-act="analisar"]'); await pg.click('.modelo.principal'); await pg.waitForSelector('[data-act="salvar"]');
+  await t.ok('a aprovada vai de exemplo na próxima', pg.evaluate(() => { const e = window.__calls.at(-1).vars.exemplos; return e.length === 1 && e[0].contents.length > 1000 && JSON.parse(e[0].planta).volumes.length > 0 && Object.keys(e[0]).join() === 'mime_type,contents,planta'; }));
+  await pg.click('[data-act="descartar"]'); await pg.click('[data-act="descartar"]'); await pg.waitForSelector(t.H);
+  /* cópia: baixa, estraga, restaura */
+  await pg.evaluate(i => Cloud.saveMarks({ [i + '_wally_craft']: true }), id); await pg.waitForTimeout(150);
+  await t.ir('copia'); const [baixado] = await Promise.all([pg.waitForEvent('download'), pg.click('[data-act="baixar-copia"]')]); const arquivo = await baixado.path();
+  await t.ok('baixa a cópia', /^Pokopia - copia .*\.json$/.test(baixado.suggestedFilename()));
+  const nome = await pg.evaluate(i => { const n = rawOf(i).name; renameObra(i, 'Estragada'); dropObra('futaba'); reload(); return n; }, id);
+  await pg.evaluate(i => { trashObra(i); dropObra(i); reload(); }, id); await pg.waitForTimeout(150);
+  await t.ir('home'); await t.ir('copia'); await pg.setInputFiles('#copia', 'package.json'); await pg.waitForSelector('.msg'); await t.ok('recusa arquivo que não é cópia', (await t.texto('.msg')).includes('não é uma cópia'));
+  await pg.setInputFiles('#copia', arquivo); await pg.waitForSelector('.lista'); await t.ok('mostra o que falta antes de mexer', await pg.locator('.lista input:checked').count() === 2 && !(await t.banco())['users/eu/obras/' + id]);
+  await pg.click('[data-act="fechar-copia"]'); const [janela] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#copia')]);
+  await pg.evaluate(() => render()); await janela.setFiles(arquivo); await pg.waitForSelector('.lista'); await t.ok('a tela mudar com a janela de arquivos aberta não perde o arquivo', pg.locator('.lista input:checked').count());
+  await pg.click('[data-act="restaurar-copia"]'); await pg.waitForTimeout(200);
+  await t.ok('restaura construção, fotos, progresso e a Futaba', pg.evaluate(([i, n]) => rawOf(i).name === n && fotos[i].length === 1 && checks[i + '_wally_craft'] && BUILDS.length === 2 && fiel(i) === true, [id, nome]));
+  await pg.evaluate(i => { renameObra(i, 'Mudei'); reload(); }, id); await pg.waitForTimeout(150); await pg.setInputFiles('#copia', arquivo); await pg.waitForSelector('.lista'); await pg.locator('.lista label', { hasText: 'substituir' }).click(); await pg.click('[data-act="restaurar-copia"]');
+  await t.ok('substituir a atual pede confirmação', (await t.texto()).includes('Toque de novo para substituir') && await pg.evaluate(i => rawOf(i).name === 'Mudei', id));
+  await pg.click('[data-act="restaurar-copia"]'); await pg.reload(); await pg.waitForSelector('#copia', { state: 'attached' }); await t.ok('e depois volta a da cópia', pg.evaluate(([i, n]) => rawOf(i).name === n, [id, nome]));
 });
 
 await navegador.close(); servidor.close();

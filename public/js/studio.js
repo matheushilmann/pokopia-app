@@ -62,6 +62,56 @@ async function addFiles(files){
   envio.busy=''; render();
 }
 
+/* foto ou vídeo de outra construção, para usar de ideia num ajuste */
+async function addIdeia(f){
+  if(ocupado)return;
+  escolha=null;
+  const kind=f.type.startsWith('image/')?readImage:f.type.startsWith('video/')?readVideo:null;
+  if(!kind){aviso='Só aceito fotos e vídeos.';render();return}
+  let urls; try{urls=await kind(f)}catch(err){aviso='Não consegui ler este arquivo.';render();return}
+  aviso=''; escolha={kind:'ajustar',imagens:urls}; render();
+}
+
+/* ---------- colar (Ctrl+V) e arrastar ---------- */
+/* onde o arquivo cai: nova construção, ideia para o ajuste ou cópia de segurança */
+function destino(){
+  const {b,tab}=current();
+  if(b)return WIDE.matches||tab==='conferir'?'ideia':null;
+  return tab==='nova'||tab==='home'?'nova':tab==='copia'?'copia':null;
+}
+async function receber(files){
+  const onde=destino(); if(!onde||!files.length)return;
+  if(onde==='copia')return abrirCopia(files[0]);
+  if(onde==='ideia')return addIdeia(files[0]);
+  if(envio.busy)return;
+  if(location.hash!=='#nova'){location.hash='#nova';await new Promise(r=>setTimeout(r,60))}
+  escolha=null; await addFiles(files);
+}
+const SEM_IMAGEM='Não achei imagem copiada. Copie a imagem, e não o endereço dela, e cole de novo.';
+function avisarColar(t){if(destino()==='nova'){envio.error=t}else aviso=t;render()}
+document.addEventListener('paste',e=>{
+  const files=[...(e.clipboardData?e.clipboardData.files:[])].filter(f=>/^(image|video)\//.test(f.type));
+  if(!files.length||!destino()||destino()==='copia')return;      // texto continua colando normalmente
+  e.preventDefault(); receber(files);
+});
+/* no celular não há Ctrl+V: um botão lê a imagem copiada */
+const podeColar=()=>!!(navigator.clipboard&&navigator.clipboard.read);
+async function colarBotao(){
+  try{
+    const out=[];
+    for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>x.startsWith('image/'));if(t)out.push(new File([await it.getType(t)],'colada',{type:t}))}
+    if(out.length)await receber(out); else avisarColar(SEM_IMAGEM);
+  }catch(e){console.warn(e);avisarColar(e.name==='NotAllowedError'?'O navegador não deixou colar. Permita o acesso e tente de novo.':SEM_IMAGEM)}
+}
+let arrastando=0;
+const temArquivo=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+const fimArraste=()=>{arrastando=0;document.body.classList.remove('soltar')};
+document.addEventListener('dragenter',e=>{if(temArquivo(e)&&destino()){arrastando++;document.body.dataset.soltar=destino()==='copia'?'Solte a cópia aqui':destino()==='ideia'?'Solte para usar de ideia no ajuste':'Solte as imagens aqui';document.body.classList.add('soltar')}});
+document.addEventListener('dragleave',()=>{if(arrastando&&--arrastando<=0)fimArraste()});
+document.addEventListener('dragover',e=>{if(temArquivo(e))e.preventDefault()});
+/* sem o preventDefault, soltar fora do lugar abriria a imagem por cima do app */
+document.addEventListener('drop',e=>{if(!temArquivo(e))return;e.preventDefault();fimArraste();receber([...e.dataTransfer.files])});
+
 /* ---------- nova versão de uma construção ---------- */
 const newId=()=>'obra'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 function changeList(prev,next){
@@ -101,7 +151,7 @@ function undoLast(id){
 let escolha=null;                          // {kind, imagens:[dataURL]} enquanto os dois botões estão na tela
 const duracao=s=>s<55?`${Math.max(10,Math.round(s/10)*10)} segundos`:s<90?'1 minuto':`${Math.round(s/60)} minutos`;
 function escolhaCard(b){
-  const p={kind:escolha.kind,imagens:escolha.imagens.length,texto:pedido,planta:b?JSON.stringify(toAI(b,rawOf(b.id))).length:0};
+  const p={kind:escolha.kind,imagens:escolha.imagens.length,texto:pedido,exemplos:escolha.kind==='analisar'?Math.min(MAX_EXEMPLOS,aprovadas().length):0,planta:b?JSON.stringify(toAI(b,rawOf(b.id))).length:0};
   const op=(q,texto)=>{
     const fim=semCota[q]>Date.now()&&new Date(semCota[q]).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
     return `<button class="modelo ${q}${fim?' fim':''}" data-act="modelo" data-id="${q}"><span><b>${nomeModelo(q)}</b><strong>≈ ${duracao(previsao(q,p))}</strong></span><small>${fim?`<b>Sem cota hoje.</b> Volta às ${fim}.`:texto}</small></button>`;
@@ -140,11 +190,12 @@ function nova(){
   return header('Construções','#home','Nova construção','Envie o que você viu no jogo')+`<main>
   <p class="warn"><b>Envie só fotos ou vídeos do Pokémon Pokopia.</b> Outras imagens são recusadas.</p>
   ${n?`<div class="thumbs">${envio.items.map((it,i)=>`<figure><img src="${it.url}" alt="Imagem ${i+1}">${it.kind==='video'?'<figcaption>do vídeo</figcaption>':''}<button data-act="tirar" data-i="${i}" aria-label="Tirar imagem ${i+1}">✕</button></figure>`).join('')}</div>`:''}
-  <label class="btn white pick">${n?'Adicionar mais':'Escolher fotos ou vídeos'}<input type="file" id="arquivos" accept="image/*,video/*" multiple></label>
+  <div class="soltar-aqui"><p>${WIDE.matches?`<b>Cole com Ctrl+V ou arraste ${n?'mais imagens':'as imagens'} para cá</b>`:`<b>${n?'Adicionar mais':'Adicione as imagens'}</b>`}</p>
+    <div>${podeColar()?'<button class="btn white" data-act="colar">Colar imagem</button>':''}<label class="btn white pick">Escolher arquivo<input type="file" id="arquivos" accept="image/*,video/*" multiple></label></div></div>
   ${envio.busy?esperaCard(envio.busy):''}
   ${envio.error?`<p class="msg" role="alert">${envio.error}</p>`:''}
   ${escolha?escolhaCard():`<button class="btn" data-act="analisar"${!n||envio.busy?' disabled':''}>Analisar</button>`}
-  ${privacyNote}</main>`;
+  ${aprovadas().length?'<p class="fine">As construções que você marcou como fiéis vão junto, como exemplo.</p>':''}${privacyNote}</main>`;
 }
 function planCard(b){
   const layers=layersOf(b), layer=layers.some(l=>l[0]===ui.layer)?ui.layer:'1';
@@ -182,11 +233,11 @@ function conferir(b){
   const head=draft?header('Construções','#home','Conferir','Compare e ajuste antes de salvar')
     :header(b.name,`#${b.id}-resumo`,'Pedir ajuste','Plantas e materiais são refeitos');
   return head+`<main><div class="strip">${photos}</div>
-  ${liteNotice(b)}${draft?nameBlock(b,'h2')+summaryCard(b):''}${planCard(b)}
+  ${liteNotice(b)}${draft?nameBlock(b,'h2')+summaryCard(b):''}${planCard(b)}${fielCard(b)}
   <div class="card"><h2>Pedir ajuste</h2><p class="fine">Diga o que mudar ou o que está diferente da foto. Outros assuntos são recusados.</p>
     <textarea id="pedido" maxlength="400" rows="4" placeholder="Ex.: a plataforma da esquerda é mais alta e falta a escada até ela" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
     ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}${escolha?escolhaCard(b):`<button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado?'Refazendo…':'Aplicar ajuste'}</button>`}${ocupado&&!refazendo?esperaCard(ocupado):''}
-    <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
+    <p class="fine">Quer usar outra construção de ideia?</p><div class="anexar">${podeColar()?'<button class="btn white" data-act="colar">Colar imagem</button>':''}<label class="btn white pick">Escolher arquivo<input type="file" id="ideia" accept="image/*,video/*"></label></div>
   </div>
   ${historyCard(b)}
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
@@ -213,7 +264,7 @@ function saveName(){
 }
 
 /* ---------- eventos ---------- */
-function resetStudio(){escolha=null;renaming=false;nameError='';pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
+function resetStudio(){copia={itens:null,msg:'',erro:'',ocupada:''};escolha=null;renaming=false;nameError='';pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
 /* fotos que deram origem à construção, para a IA comparar com a planta */
 async function originalsOf(b){
   const all=await Promise.all(b.photos.slice(0,MAX_IMGS).map(async p=>{
@@ -232,7 +283,7 @@ async function askChange(b,images,modelo){
 }
 async function analisar(images,modelo){
   envio.busy='Analisando as imagens'; envio.error=''; render();
-  const res=await AI.analyze({id:newId(),images},{modelo,onTroca(){}});
+  const res=await AI.analyze({id:newId(),images},{modelo,onTroca(){},exemplos:await exemplosPara(images)});
   envio.busy='';
   if(!res.ok){envio.error=reasonText(res);if(falhou(res))escolha={kind:'analisar',imagens:images};render();return}
   const id=res.raw.id;
@@ -248,25 +299,22 @@ async function redo(b){
   const {photos}=rawOf(b.id), images=photos.filter(p=>p.startsWith('data:'));
   if(!images.length){avisoRefazer='Não achei as imagens desta construção.';render();return}
   ocupado='Refazendo'; refazendo=true; avisoRefazer=''; render();
-  const res=await AI.analyze({id:b.id,images},{modelo:'principal'});
+  const res=await AI.analyze({id:b.id,images},{modelo:'principal',exemplos:await exemplosPara(images,b.id)});
   ocupado=''; refazendo=false;
   if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o '+nomeModelo('principal')]);
   else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?`O ${nomeModelo('principal')} ainda não está disponível. A planta atual continua aqui. Tente mais tarde.`:reasonText(res);render()}
 }
 document.addEventListener('input',e=>{if(e.target.id==='pedido'){pedido=e.target.value;if(escolha){escolha=null;render()}}if(e.target.id==='nome')newName=e.target.value});
 document.addEventListener('keydown',e=>{if(e.target.id==='nome'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();saveName()}});
-document.addEventListener('change',async e=>{
-  const id=e.target.id, files=[...(e.target.files||[])];
-  if(id==='arquivos'&&files.length){escolha=null;e.target.value='';await addFiles(files)}
-  if(id==='ideia'&&files.length&&!ocupado){
-    escolha=null;
-    const {b}=current(), f=files[0]; e.target.value='';
-    const kind=f.type.startsWith('image/')?readImage:f.type.startsWith('video/')?readVideo:null;
-    if(!kind){aviso='Só aceito fotos e vídeos.';render();return}
-    let urls; try{urls=await kind(f)}catch(err){aviso='Não consegui ler este arquivo.';render();return}
-    aviso=''; escolha={kind:'ajustar',imagens:urls}; render();
-  }
-});
+function arquivoEscolhido(campo){
+  const files=[...campo.files]; campo.value=''; if(!files.length)return;
+  if(campo.id==='arquivos'){escolha=null;addFiles(files)}
+  else if(campo.id==='ideia')addIdeia(files[0]);
+  else if(campo.id==='copia')abrirCopia(files[0]);
+}
+document.addEventListener('change',e=>{if(e.target.type==='file')arquivoEscolhido(e.target)});
+/* se a tela for refeita com a janela de arquivos aberta, o campo sai da página e o aviso acima não chega */
+document.addEventListener('click',e=>{const c=e.target;if(c.type==='file')c.onchange=()=>{if(!c.isConnected)arquivoEscolhido(c)}});
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-act]'); if(!t)return;
   const act=t.dataset.act, id=t.dataset.id, {b}=current();
@@ -278,6 +326,14 @@ document.addEventListener('click',async e=>{
   else if(act==='ajustar'&&!ocupado){
     if(!pedido.trim()){aviso='Escreva o que mudar na construção.';render();return}
     aviso=''; escolha={kind:'ajustar',imagens:[]}; render();
+  }
+  else if(act==='colar')await colarBotao();
+  else if(act==='fiel'){marcarFiel(b.id,id==='true');reload();render()}
+  else if(act==='baixar-copia')baixarCopia();
+  else if(act==='fechar-copia'){copia.itens=null;render()}
+  else if(act==='restaurar-copia'){
+    if(copia.itens.some(i=>i.usar&&i.estado!=='falta')&&!sure){armed=act;render();return}
+    restaurarCopia();
   }
   else if(act==='desistir'){escolha=null;render()}
   else if(act==='modelo'&&escolha&&!ocupado&&!envio.busy){

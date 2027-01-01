@@ -11,6 +11,12 @@ input:
       properties:
         mime_type: string
         contents: string
+    exemplos?(array, outras construcoes ja conferidas):
+      type: object
+      properties:
+        mime_type: string
+        contents: string
+        planta: string
 output:
   format: json
   schema:
@@ -360,6 +366,14 @@ Casinhas prontas (largura x profundidade): leafden = Leaf den (toca de folhas), 
 Catálogo de itens do jogo (id = nome):
 {{catalogo}}
 
+{{#if exemplos}}
+Exemplos de OUTRAS construções, com a foto e a planta já conferida. Servem para mostrar o nível de detalhe e como uma foto vira planta. Nunca copie deles medidas, cores ou objetos:
+{{#each exemplos}}
+  {{media type="mime_type" data="contents"}}
+Planta certa desta foto: {{planta}}
+{{/each}}
+Fim dos exemplos.
+{{/if}}
 {{#if imagens}}
 Monte a planta da construção que aparece nestas imagens.
 {{#each imagens}}

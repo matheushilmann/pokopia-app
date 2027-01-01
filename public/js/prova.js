@@ -5,7 +5,7 @@
    ===================================================== */
 const PROVA_LS='pokopia-prova-v1';
 let provaGap=13000;                       // no máximo 5 pedidos por minuto, o limite por pessoa
-const prova={qual:'principal',caso:'',parar:false,aviso:'',res:{}};
+const prova={qual:'principal',ex:false,caso:'',parar:false,aviso:'',res:{}};
 try{prova.res=JSON.parse(localStorage.getItem(PROVA_LS))||{}}catch(e){}
 
 /* conta peças pelo nome, na planta e nos cômodos */
@@ -49,9 +49,14 @@ function avaliar(caso,a){
   return {b,pontos:caso.confere({a,b,c,antes}).map(([t,ok])=>[t,!!ok])};
 }
 const provaFoto=async u=>(await readImage(await (await fetch(u)).blob()))[0];
-async function rodarCaso(caso,qual){
+/* com e sem exemplos são placares separados, para dar para comparar */
+const chaveProva=(q=prova.qual,ex=prova.ex)=>q+(ex?'+ex':'');
+async function rodarCaso(caso,qual,ex){
   const vars={catalogo:catalogText()};
-  if(caso.tipo==='analisar'){if(caso.fotos.length)vars.imagens=toParts(await Promise.all(caso.fotos.map(provaFoto)))}
+  if(caso.tipo==='analisar'){if(caso.fotos.length){
+    const fotos=await Promise.all(caso.fotos.map(provaFoto)); vars.imagens=toParts(fotos);
+    const e=ex?await exemplosPara(fotos,caso.id,true):[]; if(e.length)vars.exemplos=e;
+  }}
   else{
     const raw=clone(baseRaw('futaba'));
     Object.assign(vars,{pedido:caso.pedido,planta:JSON.stringify(toAI(normalize(raw),raw)).replace(/</g,'\\u003c'),originais:toParts([await provaFoto('assets/futaba.jpg')]),imagens:[]});
@@ -63,15 +68,15 @@ async function rodarCaso(caso,qual){
 }
 const guardarProva=()=>{try{localStorage.setItem(PROVA_LS,JSON.stringify(prova.res))}catch(e){}};
 async function rodarProva(ids){
-  const qual=prova.qual; let ultimo=0;
+  const qual=prova.qual, ex=prova.ex, chave=chaveProva(); let ultimo=0;
   prova.parar=false; prova.aviso='';
   for(const id of ids){
     const caso=CASOS.find(c=>c.id===id); prova.caso=id; if(location.hash==='#prova')render();
     const falta=ultimo+provaGap-Date.now(); if(ultimo&&falta>0)await new Promise(r=>setTimeout(r,falta));
     if(prova.parar)break;
     ultimo=Date.now();
-    let r; try{r=await rodarCaso(caso,qual)}catch(e){console.warn(e);r={seg:0,erro:'falha'}}
-    const g=prova.res[qual]=prova.res[qual]||{casos:{}};
+    let r; try{r=await rodarCaso(caso,qual,ex)}catch(e){console.warn(e);r={seg:0,erro:'falha'}}
+    const g=prova.res[chave]=prova.res[chave]||{casos:{}};
     g.modelo=Cloud.modelos[qual]; g.quando=Date.now(); g.casos[id]=r; guardarProva();
     if(r.erro==='limite'||r.erro==='permissao'){prova.aviso=REFUSAL[r.erro]+(r.code?` (código ${r.code})`:'')+' Parei aqui; o que já foi testado está guardado.';break}
   }
@@ -80,15 +85,16 @@ async function rodarProva(ids){
 
 /* ---------- tela ---------- */
 const QUAIS=[['principal','Principal'],['reserva','Reserva'],['teste','Em teste']];
-function placar(qual){
-  const g=prova.res[qual]; if(!g)return null;
+function placar(chave){
+  const g=prova.res[chave]; if(!g)return null;
   const feitos=CASOS.map(c=>g.casos[c.id]).filter(r=>r&&r.pontos), pts=feitos.flatMap(r=>r.pontos);
   return {ok:pts.filter(p=>p[1]).length,total:pts.length,casos:feitos.filter(r=>r.pontos.every(p=>p[1])).length,feitos:feitos.length,quando:g.quando,modelo:g.modelo};
 }
 function telaProva(){
   const lista=QUAIS.filter(([id])=>Cloud.modelos[id]); if(!lista.some(([id])=>id===prova.qual))prova.qual='principal';
-  const g=(prova.res[prova.qual]||{casos:{}}).casos, rodando=!!prova.caso;
-  const linhas=lista.map(([id,t])=>{const p=placar(id);return `<tr><th>${t}<small>${Cloud.modelos[id]}</small></th><td>${p?`<b>${p.ok} de ${p.total}</b><small>${p.casos} de ${p.feitos} casos sem erro</small>`:'Não testado'}</td><td>${p?new Date(p.quando).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+(p.modelo!==Cloud.modelos[id]?`<small>com ${esc(p.modelo)}</small>`:''):''}</td></tr>`}).join('');
+  const temEx=aprovadas().length>0; if(!temEx)prova.ex=false;
+  const g=(prova.res[chaveProva()]||{casos:{}}).casos, rodando=!!prova.caso;
+  const linhas=lista.flatMap(([id,t])=>[[id,t,id],...(prova.res[chaveProva(id,true)]?[[id,t+' com exemplos',chaveProva(id,true)]]:[])]).map(([id,t,chave])=>{const p=placar(chave);return `<tr><th>${t}<small>${Cloud.modelos[id]}</small></th><td>${p?`<b>${p.ok} de ${p.total}</b><small>${p.casos} de ${p.feitos} casos sem erro</small>`:'Não testado'}</td><td>${p?new Date(p.quando).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+(p.modelo!==Cloud.modelos[id]?`<small>com ${esc(p.modelo)}</small>`:''):''}</td></tr>`}).join('');
   const cartao=c=>{
     const r=g[c.id], agora=prova.caso===c.id, n=r&&r.pontos?r.pontos.filter(p=>p[1]).length:0, tudo=r&&r.pontos&&n===r.pontos.length;
     const selo=agora?'<span class="tag">Testando…</span>':!r?'':r.erro?'<span class="tag off">Sem resposta</span>':tudo?'<span class="tag good">Passou</span>':`<span class="tag bad">${n} de ${r.pontos.length}</span>`;
@@ -100,14 +106,14 @@ function telaProva(){
       <button class="more" data-prova="caso:${c.id}"${rodando?' disabled':''}>${r?'Testar este de novo':'Testar só este'}</button>${r&&r.a?` <button class="more" data-prova="copiar:${c.id}">${prova.copiou===c.id?'Copiado':'Copiar resposta'}</button>`:''}</div>`;
   };
   return header('Construções','#home','Testar IA','Só as suas contas veem esta página')+`<main class="prova"><div class="card"><table class="placar"><thead><tr><th>Modelo</th><td>Acertos</td><td>Quando</td></tr></thead><tbody>${linhas}</tbody></table></div>
-    <div class="chips">${lista.map(([id,t])=>`<button class="chip${prova.qual===id?' on':''}" data-prova="qual:${id}" aria-pressed="${prova.qual===id}"${rodando?' disabled':''}>${t}</button>`).join('')}</div>
+    <div class="chips">${lista.map(([id,t])=>`<button class="chip${prova.qual===id?' on':''}" data-prova="qual:${id}" aria-pressed="${prova.qual===id}"${rodando?' disabled':''}>${t}</button>`).join('')}${temEx?`<button class="chip${prova.ex?' on':''}" data-prova="ex:" aria-pressed="${prova.ex}"${rodando?' disabled':''}>Com meus exemplos</button>`:''}</div>
     ${prova.aviso?`<p class="msg" role="alert">${prova.aviso}</p>`:''}
     ${rodando?`<p class="busy" role="status">Testando ${CASOS.findIndex(c=>c.id===prova.caso)+1} de ${CASOS.length}. Deixe esta tela aberta.</p><button class="btn white" data-prova="parar:"${prova.parar?' disabled':''}>${prova.parar?'Parando depois deste…':'Parar'}</button>`
       :`<button class="btn" data-prova="tudo:">Testar os ${CASOS.length} casos</button><p class="fine">Usa ${CASOS.length} pedidos da cota gratuita de hoje e leva alguns minutos. A IA varia um pouco a cada vez: uma diferença de 1 ou 2 acertos não quer dizer muito.</p>`}
     ${CASOS.map(cartao).join('')}</main>`;
 }
 function desenharProva(){
-  const g=(prova.res[prova.qual]||{casos:{}}).casos;
+  const g=(prova.res[chaveProva()]||{casos:{}}).casos;
   document.querySelectorAll('[data-caso]').forEach(cv=>{
     const caso=CASOS.find(c=>c.id===cv.dataset.caso), r=g[caso.id], {b}=avaliar(caso,r.a);
     if(b)draw3D(b,cv,{w:cv.parentNode.clientWidth/2-6,h:190}); else cv.remove();
@@ -117,8 +123,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-prova]'); if(!t)return;
   const [k,v]=t.dataset.prova.split(':');
   if(k==='parar'){prova.parar=true;render()}
-  else if(k==='copiar')navigator.clipboard.writeText(JSON.stringify(prova.res[prova.qual].casos[v].a)).then(()=>{prova.copiou=v;render()}).catch(()=>{});
+  else if(k==='copiar')navigator.clipboard.writeText(JSON.stringify(prova.res[chaveProva()].casos[v].a)).then(()=>{prova.copiou=v;render()}).catch(()=>{});
   else if(prova.caso)return;
+  else if(k==='ex'){prova.ex=!prova.ex;prova.aviso='';render()}
   else if(k==='qual'){prova.qual=v;prova.aviso='';render()}
   else rodarProva(k==='caso'?[v]:CASOS.map(c=>c.id));
 });

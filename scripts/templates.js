@@ -98,7 +98,9 @@ const loop=`{{#each imagens}}
 
 const analisar={
  front:head(`    catalogo?: string
-${images}`,{},['recusa','inventario'],BUILDING),
+${images}
+${images.replace('imagens?(array, fotos e quadros de video)','exemplos?(array, outras construcoes ja conferidas)')}
+        planta: string`,{},['recusa','inventario'],BUILDING),
  body:`{{role "system"}}
 Você transforma imagens do jogo Pokémon Pokopia na planta de uma construção.
 Regras:
@@ -117,6 +119,14 @@ ${GEOMETRY}
 Catálogo de itens do jogo (id = nome):
 {{catalogo}}
 
+{{#if exemplos}}
+Exemplos de OUTRAS construções, com a foto e a planta já conferida. Servem para mostrar o nível de detalhe e como uma foto vira planta. Nunca copie deles medidas, cores ou objetos:
+{{#each exemplos}}
+  {{media type="mime_type" data="contents"}}
+Planta certa desta foto: {{planta}}
+{{/each}}
+Fim dos exemplos.
+{{/if}}
 {{#if imagens}}
 Monte a planta da construção que aparece nestas imagens.
 ${loop}
