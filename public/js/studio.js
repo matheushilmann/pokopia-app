@@ -76,6 +76,7 @@ function changeList(prev,next){
 }
 function commit(id,raw,done,lite){
   const prev=BUILDS.find(b=>b.id===id), prevRaw=rawOf(id);
+  if(!prev){render();return}          // foi excluída enquanto a IA respondia
   const o=obras[id]||(obras[id]={draft:false,versions:[]});
   if(!o.versions.length)o.versions.push({raw:clone(prevRaw),note:null,undo:[]});
   if((prevRaw.mats||[]).length)raw.mats=nextMats(prevRaw.mats,prev,normalize({...raw,mats:[]}));
@@ -146,7 +147,7 @@ function conferir(b){
   </div>
   ${history.length?`<div class="card"><h2>Ajustes feitos</h2><ul class="hist">${history.map(v=>`<li><b>${v.note.done.join(' · ')}</b>${v.note.mats.length?`<span>${v.note.mats.join('<br>')}</span>`:'<span>Sem mudança na quantidade de material.</span>'}${v.note.back?`<span>${v.note.back} ${v.note.back===1?'etapa voltou':'etapas voltaram'} a ficar pendente${v.note.back===1?'':'s'}.</span>`:''}</li>`).join('')}</ul><button class="btn white" data-act="desfazer">Desfazer último ajuste</button></div>`:''}
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
-  ${draft?`<button class="btn" data-act="salvar">Salvar construção</button><button class="btn white" data-act="excluir">${armed==='excluir'?'Toque de novo para descartar':'Descartar'}</button>`
+  ${draft?`<button class="btn" data-act="salvar">Salvar construção</button><button class="btn white" data-act="descartar">${armed==='descartar'?'Toque de novo para descartar':'Descartar'}</button>`
     :`<a class="btn white" href="#${b.id}-resumo">Voltar à construção</a>`}
   </main>${draft?'':nav(b,'resumo')}`;
 }
@@ -192,8 +193,9 @@ document.addEventListener('change',async e=>{
 });
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-act]'); if(!t)return;
-  const act=t.dataset.act, {b}=current();
-  if(act!=='excluir')armed='';
+  const act=t.dataset.act, id=t.dataset.id, {b}=current();
+  /* o que não tem volta pede um segundo toque */
+  const sure=armed===act+(id||''); armed='';
   if(act==='sair')Cloud.signOut();
   else if(act==='tirar'){envio.items.splice(+t.dataset.i,1);render()}
   else if(act==='analisar'&&envio.items.length&&!envio.busy){
@@ -215,9 +217,12 @@ document.addEventListener('click',async e=>{
   else if(act==='refazer'&&!ocupado)await redo(b);
   else if(act==='desfazer'){aviso='';undoLast(b.id)}
   else if(act==='salvar'){obras[b.id].draft=false;saveObra(b.id);location.hash='#'+b.id+'-resumo'}
-  else if(act==='excluir'){
-    if(armed!=='excluir'){armed='excluir';render();return}
-    armed=''; dropObra(b.id); reload();
-    if(location.hash==='#home')render(); else location.hash='#home';
+  else if(act==='excluir'){trashObra(b.id);offerUndo(b.id);reload();location.hash='#home'}
+  else if(act==='desfazer-exclusao'){if(obras[justTrashed])restoreObra(justTrashed);justTrashed='';reload();render()}
+  else if(act==='restaurar'){if(obras[id])restoreObra(id);reload();location.hash='#'+id+'-resumo'}
+  else if(act==='descartar'||act==='excluir-agora'){
+    if(!sure){armed=act+(id||'');render();return}
+    dropObra(id||b.id); reload();
+    if(act==='descartar')location.hash='#home'; else render();
   }
 });

@@ -57,21 +57,32 @@ async function boot(){
   function start(user){
     const base=['users',user.uid];
     const obraRef=id=>fb.doc(db,...base,'obras',id), fotoRef=(id,i)=>fb.doc(db,...base,'obras',id,'fotos',String(i));
+    const marksRef=fb.doc(db,...base,'estado','progresso');
+    /* construção, as 6 fotos possíveis e o progresso dela, tudo junto */
+    const wipe=(w,id,keys)=>{
+      for(let i=0;i<6;i++)w.delete(fotoRef(id,i));
+      w.delete(obraRef(id));
+      if(keys.length)w.set(marksRef,{marcas:Object.fromEntries(keys.map(k=>[k,fb.deleteField()]))},{merge:true});
+    };
+    /* hora do servidor (vem no login), para um relógio adiantado não apagar antes do prazo */
+    const serverNow=async()=>Math.min(Date.now(),Date.parse((await user.getIdTokenResult()).issuedAtTime)+72e5);
     window.Cloud={
       signOut:()=>fb.signOut(auth),
-      saveMarks:marks=>fb.setDoc(fb.doc(db,...base,'estado','progresso'),{marcas:marks},{merge:true}),
+      saveMarks:marks=>fb.setDoc(marksRef,{marcas:marks},{merge:true}),
       saveObra:(id,data,photos)=>{
         const batch=fb.writeBatch(db);
         (photos||[]).forEach((url,i)=>batch.set(fotoRef(id,i),{data:url}));
         batch.set(obraRef(id),{...data,updatedAt:fb.serverTimestamp()});
         return batch.commit();
       },
-      deleteObra:(id,n)=>{
-        const batch=fb.writeBatch(db);
-        for(let i=0;i<n;i++)batch.delete(fotoRef(id,i));
-        batch.delete(obraRef(id));
-        return batch.commit();
-      },
+      trashObra:id=>fb.updateDoc(obraRef(id),{deletedAt:fb.serverTimestamp(),updatedAt:fb.serverTimestamp()}),
+      restoreObra:id=>fb.updateDoc(obraRef(id),{deletedAt:fb.deleteField(),updatedAt:fb.serverTimestamp()}),
+      deleteObra:(id,keys)=>{const batch=fb.writeBatch(db);wipe(batch,id,keys);return batch.commit()},
+      /* só apaga se, no servidor, a construção já não existe ou venceu o prazo em Excluídas */
+      expireObra:(id,keys,limit)=>fb.runTransaction(db,async tx=>{
+        const s=await tx.get(obraRef(id)), at=s.exists()&&s.data().deletedAt;
+        if(!s.exists()||(at&&at.toMillis()<=limit))wipe(tx,id,keys);
+      }),
       loadPhotos:async id=>{
         const snap=await fb.getDocs(fb.collection(db,...base,'obras',id,'fotos'));
         const out=[]; snap.forEach(d=>out[+d.id]=d.data().data); return out;
@@ -83,20 +94,21 @@ async function boot(){
       }
     };
 
-    const first={marks:false,obras:false};
+    const first={marks:false,obras:false}; let cleaned=false;
     const ready=()=>{
       if(!first.marks||!first.obras)return;
       gate.hidden=true; shell.hidden=false;
       if(!started)startApp(); else{reload();render()}
+      if(!cleaned){cleaned=true;serverNow().then(cleanTrash).catch(e=>console.warn(e))}
     };
     const lost=e=>{console.warn(e);screen('Algo deu errado','Não consegui ler seus dados.','Tentar de novo',()=>location.reload())};
-    stop.push(fb.onSnapshot(fb.doc(db,...base,'estado','progresso'),snap=>{
+    stop.push(fb.onSnapshot(marksRef,snap=>{
       checks={...((snap.data()||{}).marcas||{})}; first.marks=true; ready();
     },lost));
     let turn=0;
     stop.push(fb.onSnapshot(fb.collection(db,...base,'obras'),async snap=>{
       const mine=++turn, docs={};
-      snap.forEach(d=>docs[d.id]=d.data());
+      snap.forEach(d=>docs[d.id]=d.data({serverTimestamps:'estimate'}));
       await cloudObras(docs);
       if(mine!==turn)return;
       first.obras=true; ready();

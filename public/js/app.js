@@ -3,9 +3,9 @@ const app=document.getElementById('app'), sheet=document.getElementById('sheet')
 const svgUrl=t=>'data:image/svg+xml,'+encodeURIComponent(t);
 const NOICON=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="4" y="4" width="40" height="40" rx="10" fill="#eadbc4"/><text x="24" y="33" font-size="26" font-weight="700" text-anchor="middle" fill="#3b2a44">?</text></svg>');
 const NOPHOTO=svgUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#eadbc4"/><text x="160" y="96" font-family="sans-serif" font-size="16" text-anchor="middle" fill="#3b2a44">Sem imagem</text></svg>');
-let BUILDS=[], started=false;
+let BUILDS=[], TRASH=[], started=false;
 Object.entries(ITEM_SVG).forEach(([k,s])=>{ASSETS.icons[k]=svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="#3b2a44" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`)});
-const reload=()=>{BUILDS=loadBuilds(allRaw())};
+const reload=()=>{BUILDS=loadBuilds(allRaw());TRASH=loadBuilds(trashIds().map(rawOf))};
 const img=k=>own(ASSETS.icons,k)?ASSETS.icons[k]:NOICON, photo=(b,i=0)=>b.photos[i]||b.photos[0]||NOPHOTO;
 
 /* ---------- progresso (fica na conta) ---------- */
@@ -210,7 +210,28 @@ function home(){
   return `<header class="hd"><button class="out" data-act="sair">Sair</button><h1>Minhas construções</h1><p>${BUILDS.length} ${BUILDS.length===1?'construção guardada':'construções guardadas'}</p></header><main>
   ${many?`<input id="busca" class="search" type="search" placeholder="Buscar construção…" aria-label="Buscar construção"><div class="chips">${[['todas','Todas'],['fazendo','Construindo'],['pronta','Prontas']].map(([i,t],n)=>`<button class="chip${n?'':' on'}" data-filter="${i}">${t}</button>`).join('')}</div>`:''}
   ${BUILDS.map(many?mini:card).join('')}
-  <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a></main>`;
+  <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a>
+  ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
+  ${TRASH.length?`<a class="tile trash" href="#excluidas">Excluídas (${TRASH.length})<span>→</span></a>`:''}</main>${undoBar()}`;
+}
+/* aviso com "Desfazer" logo depois de excluir; some sozinho, e a construção continua em Excluídas */
+let justTrashed='', undoTimer=0;
+function undoBar(){
+  const b=justTrashed&&TRASH.find(x=>x.id===justTrashed);
+  return b?`<div class="undo" role="status"><p><b>${b.name}</b> foi para Excluídas.</p><button data-act="desfazer-exclusao">Desfazer</button></div>`:'';
+}
+function offerUndo(id){
+  justTrashed=id; clearTimeout(undoTimer);
+  undoTimer=setTimeout(()=>{justTrashed='';const e=document.querySelector('.undo');if(e)e.remove()},10000);
+}
+function excluidas(){
+  const left=n=>n<1?'Sai hoje':n===1?'Sai em 1 dia':`Sai em ${n} dias`;
+  return header('Construções','#home','Excluídas',`Ficam aqui por ${TRASH_DAYS} dias`)+`<main>
+  ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
+  ${TRASH.map(b=>`<div class="card gone"><div class="row"><img class="thumb" src="${photo(b)}" alt=""><div class="tx"><b>${b.name}</b><span>${left(daysLeft(b.id))}</span></div></div>
+  <button class="btn" data-act="restaurar" data-id="${b.id}">Restaurar</button>
+  <button class="btn white" data-act="excluir-agora" data-id="${b.id}">${armed==='excluir-agora'+b.id?'Toque de novo para apagar de vez':'Excluir agora'}</button></div>`).join('')||'<p class="tip">Nenhuma construção excluída.</p>'}
+  ${TRASH.length?'<p class="fine">Restaurar traz de volta a planta, as fotos e o progresso. Depois do prazo, ou em "Excluir agora", tudo é apagado e não dá para recuperar.</p>':''}</main>`;
 }
 function resumo(b){
   return `<header class="hero"><a class="back" href="#home">‹ Construções</a><h1>${b.name}</h1><button class="photo" data-zoom="${b.id}"><img src="${photo(b)}" alt="Imagem original da ${b.name}"></button></header><main class="after-hero">
@@ -222,7 +243,7 @@ function resumo(b){
   <a class="tile" href="#${b.id}-conferir">Pedir ajuste<span>✎</span></a>
   ${(lastVersion(b.id)||{}).lite?`<p class="tip">Feita pelo modelo reserva da IA. <a class="more" href="#${b.id}-conferir">Ver opções ›</a></p>`:''}
   <p class="fine">${b.disclaimer}</p>
-  ${obras[b.id]&&!baseRaw(b.id)?`<button class="btn white" data-act="excluir">${armed==='excluir'?'Toque de novo para excluir':'Excluir construção'}</button>`:''}</main>${nav(b,'resumo')}`;
+  ${obras[b.id]&&!baseRaw(b.id)?`<button class="btn white" data-act="excluir">Excluir construção</button>`:''}</main>${nav(b,'resumo')}`;
 }
 function materiais(b){
   const chips=`<div class="chips">${[['fab','Fabricar'],['col','Coletar'],['pin','Pintar']].map(([i,t])=>`<button class="chip${ui.chip===i?' on':''}" data-chip="${i}" aria-pressed="${ui.chip===i}">${t}</button>`).join('')}</div>`;
@@ -327,12 +348,12 @@ function sheetHTML(b){
 function current(){
   const [id,tab]=location.hash.slice(1).split('-');
   const b=BUILDS.find(x=>x.id===id);
-  return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'?'nova':'home'};
+  return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'||id==='excluidas'?id:'home'};
 }
 function render(){
   if(!started)return;
   const {b,tab}=current();
-  app.innerHTML=!b?(tab==='nova'?nova():home()):({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
+  app.innerHTML=!b?({nova,excluidas}[tab]||home)():({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
   const cv=document.getElementById('iso'); if(cv)draw3D(b,cv);
   if(open&&b){const old=sheet.querySelector('.panel'), top=old?old.scrollTop:0; sheet.innerHTML=sheetHTML(b); sheet.hidden=false; sheet.querySelector('.panel').scrollTop=top; if(old)sheet.classList.add('still')}
   else{sheet.hidden=true;sheet.innerHTML='';sheet.classList.remove('still')}

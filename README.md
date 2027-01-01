@@ -9,6 +9,7 @@ App para celular que transforma fotos e vídeos do Pokémon Pokopia em plantas d
 - Mostra materiais, como fabricar cada item, plantas por camada e móveis
 - Login com Google, restrito às contas liberadas
 - Guarda construções e progresso na conta
+- Construções excluídas podem ser restauradas por 30 dias
 
 ## Tecnologias
 
