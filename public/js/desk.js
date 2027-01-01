@@ -81,7 +81,7 @@ function deskStageView(b){
   }
   if(deskStage==='camada'){
     const layer=layers.some(l=>l[0]===ui.layer)?ui.layer:'1', {svg,counts}=planSVG(b,layer);
-    return {title:layerName(layer),view:`<div class="card flat">${svg}<div>${legend(b,counts)}<p class="fine">1 quadrado = 1 bloco.${+layer>1?' Cinza claro mostra a camada de baixo.':''}</p></div></div>`,side:rule(layer,l=>`data-layer="${l}"`)};
+    return {title:layerName(layer),view:`<div class="card flat">${svg}<div>${gradeBarra(b,layer,true)}${legend(b,counts)}<p class="fine">1 quadrado = 1 bloco.${+layer>1?' Cinza claro mostra a camada de baixo.':''}</p></div></div>`,side:rule(layer,l=>`data-layer="${l}"`)};
   }
   const cut=layers.some(l=>l[0]===deskCut)?deskCut:'t';
   return {title:cut==='t'?'':cut==='g'?'Só o chão':`Montado até a camada ${cut}`,view:'<canvas id="iso" aria-label="Modelo 3D em blocos"></canvas>',side:rule(cut,l=>`data-desk="cut:${l}"`)};

@@ -150,6 +150,15 @@ await parte('computador', { width: 1440, height: 900 }, async t => {
   await pg.click('.ref'); await pg.click('[data-desk="cut:2"]'); await t.ok('3D até a camada 2', (await t.texto('.tools')).includes('até a camada 2'));
   await pg.click('[data-desk="stage:camada"]'); await t.ok('camadas', pg.isVisible('.flat svg'));
   await pg.click('[data-desk="stage:fachada"]'); await t.ok('fachadas', (await t.texto('.walls')).includes('66 blocos de janela'));
+  await pg.click('[data-desk="stage:camada"]'); await pg.click('[data-layer="3"]'); await pg.waitForTimeout(100);
+  const em = (x, y) => pg.evaluate(([x, y]) => { const s = document.querySelector('svg.grade'), p = s.createSVGPoint(); p.x = (x - .5) * CEL; p.y = (y - .5) * CEL; const q = p.matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+  await pg.mouse.move(...await em(1, 1)); await t.ok('mouse mostra a posição e o que há ali', (await t.texto('[data-pos]')).includes('x1, y1') && (await t.texto('[data-pos]')).includes('parede'));
+  await pg.mouse.click(...await em(6, 13)); await pg.mouse.click(...await em(13, 18)); await t.ok('marca uma área', (await t.texto('.posicao')).includes('x6 a 13, y13 a 18') && (await t.texto('.posicao')).includes('8 × 6'));
+  await pg.click('[data-grade="usar"]'); await t.ok('a posição vai para o pedido', await pg.inputValue('#pedido') === '(x6 a 13, y13 a 18, camada 3) ');
+  await pg.keyboard.type('mais uma janela de 8 x 6'); await pg.click('[data-act="ajustar"]'); await pg.click('.modelo.principal'); await pg.waitForSelector('.hist');
+  await t.ok('a IA recebe na contagem dela, e o histórico mostra o pedido', await pg.evaluate(() => window.__calls.at(-1).vars.pedido === '(x=5 a x=12, y=12 a y=17, camada z=2) mais uma janela de 8 x 6' && lastVersion('futaba').note.modelo === 'gemini-helium') && (await t.texto('.hist q')).includes('x6 a 13'));
+  await pg.fill('#pedido', 'me conta uma piada'); await pg.click('[data-act="ajustar"]'); await pg.click('.modelo.principal'); await pg.waitForSelector('.ask .msg');
+  await t.ok('pedido que falhou fica anotado', pg.evaluate(() => lastVersion('futaba').falhas[0].motivo === 'fora_do_jogo')); await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(100);
   for (const aba of ['col', 'pin', 'mov', 'fab']) { await pg.click(`[data-desk="right:${aba}"]`); await t.ok('aba de material ' + aba, await pg.locator('.mats li').count() > 0); }
   await pg.click('.mt'); await t.ok('receita do material', pg.isVisible('.panel')); await pg.keyboard.press('Escape');
   await pg.fill('#pedido', 'telhado verde'); await pg.click('[data-act="ajustar"]'); await t.ok('escolha da IA no computador', pg.isVisible('.ask .modelo.reserva')); await pg.click('[data-act="desistir"]');

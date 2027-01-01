@@ -124,7 +124,7 @@ function changeList(prev,next){
   prev.mats.forEach(o=>{if(!next.mats.some(m=>m.id===o.id))out.push(`${o.name}: saiu da lista`)});
   return out;
 }
-function commit(id,raw,done,lite){
+function commit(id,raw,done,lite,info){
   const prev=BUILDS.find(b=>b.id===id), prevRaw=rawOf(id);
   if(!prev){render();return}          // foi excluída enquanto a IA respondia
   const o=obras[id]||(obras[id]={draft:false,versions:[]});
@@ -137,7 +137,7 @@ function commit(id,raw,done,lite){
     if(!old||m.make>old.make)return [...keys,paint];
     return old.paint!==m.paint?[paint]:[];
   }).filter(k=>checks[k]);
-  o.versions.push({raw,undo,lite,note:{done,mats:changeList(prev,next),back:undo.length}});
+  o.versions.push({raw,undo,lite,note:{done,mats:changeList(prev,next),back:undo.length,...info}});
   reload(); saveObra(id); setCheck(undo,false);
 }
 function undoLast(id){
@@ -202,7 +202,7 @@ function planCard(b){
   if(planMode()==='fachada')return card3D()+planModes()+viewCard(b);
   const {svg,counts}=planSVG(b,layer);
   return card3D()+planModes()+`<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
-  <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${legend(b,counts)}</div>`;
+  <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${gradeBarra(b,layer,true)}${legend(b,counts)}</div>`;
 }
 /* a planta (ou o último ajuste) veio do modelo reserva */
 function liteNotice(b){
@@ -225,7 +225,7 @@ function summaryCard(b){
 }
 function historyCard(b){
   const o=obras[b.id], history=o?o.versions.slice(1):[];
-  return history.length?`<div class="card"><h2>Ajustes feitos</h2><ul class="hist">${history.map(v=>`<li><b>${v.note.done.join(' · ')}</b>${v.note.mats.length?`<span>${v.note.mats.join('<br>')}</span>`:'<span>Sem mudança na quantidade de material.</span>'}${v.note.back?`<span>${v.note.back} ${v.note.back===1?'etapa voltou':'etapas voltaram'} a ficar pendente${v.note.back===1?'':'s'}.</span>`:''}</li>`).join('')}</ul><button class="btn white" data-act="desfazer">Desfazer último ajuste</button></div>`:'';
+  return history.length?`<div class="card"><h2>Ajustes feitos</h2><ul class="hist">${history.map(v=>`<li>${v.note.pedido?`<q>${esc(v.note.pedido)}</q>`:''}<b>${v.note.done.join(' · ')}</b>${v.note.mats.length?`<span>${v.note.mats.join('<br>')}</span>`:'<span>Sem mudança na quantidade de material.</span>'}${v.note.back?`<span>${v.note.back} ${v.note.back===1?'etapa voltou':'etapas voltaram'} a ficar pendente${v.note.back===1?'':'s'}.</span>`:''}</li>`).join('')}</ul><button class="btn white" data-act="desfazer">Desfazer último ajuste</button></div>`:'';
 }
 function conferir(b){
   const draft=isDraft(b.id);
@@ -273,13 +273,18 @@ async function originalsOf(b){
   }));
   return all.filter(Boolean);
 }
+/* pedido que não deu certo também fica anotado, para dar para entender depois o que houve */
+function anotarFalha(id,texto,res){
+  if(['limite','ocupado','falha'].includes(res.reason)||!obras[id])return;
+  const v=lastVersion(id); v.falhas=[...(v.falhas||[]),{pedido:texto,motivo:res.reason,...res.info}].slice(-5); saveObra(id);
+}
 async function askChange(b,images,modelo){
   ocupado='Fazendo o ajuste'; aviso=''; render();
-  const originals=await originalsOf(b);
-  const res=await AI.adjust(b,rawOf(b.id),pedido,images,{originals,modelo,onTroca(){}});
+  const originals=await originalsOf(b), texto=pedido;
+  const res=await AI.adjust(b,rawOf(b.id),texto,images,{originals,modelo,onTroca(){}});
   ocupado='';
-  if(res.ok){pedido='';deskLeft='ajustes';deskPhoto=null;commit(b.id,res.raw,res.done,res.lite)}
-  else{aviso=reasonText(res);if(falhou(res))escolha={kind:'ajustar',imagens:images};render()}
+  if(res.ok){pedido='';deskLeft='ajustes';deskPhoto=null;commit(b.id,res.raw,res.done,res.lite,{pedido:texto,...res.info})}
+  else{anotarFalha(b.id,texto,res);aviso=reasonText(res);if(falhou(res))escolha={kind:'ajustar',imagens:images};render()}
 }
 async function analisar(images,modelo){
   envio.busy='Analisando as imagens'; envio.error=''; render();
@@ -288,7 +293,7 @@ async function analisar(images,modelo){
   if(!res.ok){envio.error=reasonText(res);if(falhou(res))escolha={kind:'analisar',imagens:images};render();return}
   const id=res.raw.id;
   res.raw.photos=images;
-  obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[],lite:res.lite}]};
+  obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[],lite:res.lite,info:res.info}]};
   reload(); saveObra(id,images); envio.items=[];
   location.hash='#'+id+'-conferir';
 }
@@ -301,7 +306,7 @@ async function redo(b){
   ocupado='Refazendo'; refazendo=true; avisoRefazer=''; render();
   const res=await AI.analyze({id:b.id,images},{modelo:'principal',exemplos:await exemplosPara(images,b.id)});
   ocupado=''; refazendo=false;
-  if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o '+nomeModelo('principal')]);
+  if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o '+nomeModelo('principal')],false,res.info);
   else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?`O ${nomeModelo('principal')} ainda não está disponível. A planta atual continua aqui. Tente mais tarde.`:reasonText(res);render()}
 }
 document.addEventListener('input',e=>{if(e.target.id==='pedido'){pedido=e.target.value;if(escolha){escolha=null;render()}}if(e.target.id==='nome')newName=e.target.value});

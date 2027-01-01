@@ -91,7 +91,8 @@ async function ask(kind,vars,{modelo='principal',onTroca}={}){
     const r=await askOnce(kind,vars,qual==='reserva',WAIT);
     if(r.answer)anotarTempo(qual,p,(Date.now()-inicio)/1000);
     if(r.dia)semCota[qual]=horaDaCota().getTime();
-    return r.answer&&qual==='reserva'?{...r,lite:true}:r;
+    const info={modelo:Cloud.modelos[qual],seg:Math.round((Date.now()-inicio)/1000),plano:r.answer?String(r.answer.inventario||'').slice(0,900):''};
+    return r.answer&&qual==='reserva'?{...r,lite:true,info}:{...r,info};
   };
   try{
     if(modelo==='reserva'||!onTroca)return await rodar(modelo);
@@ -114,17 +115,17 @@ const AI={
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
     if(!r.answer.construcao)return {ok:false,reason:'incompleta'};
     const raw=Object.assign({id},fromAI(r.answer.construcao),{disclaimer:'Planta montada pela IA a partir das suas imagens. Confira antes de fabricar.'});
-    return normalize({...raw})?{ok:true,raw,lite}:{ok:false,reason:'incompleta'};
+    return normalize({...raw})?{ok:true,raw,lite,info:r.info}:{ok:false,reason:'incompleta'};
   },
   /* pedido escrito e/ou imagens de outra construção usada como ideia */
   async adjust(build,raw,text,images=[],opts){
-    const r=await ask('ajustar',{catalogo:catalogText(),pedido:text.replace(/[<>{}]/g,' ').slice(0,400),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
+    const r=await ask('ajustar',{catalogo:catalogText(),pedido:paraIA(text.replace(/[<>{}]/g,' ').slice(0,400)),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
-    const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
-    if(!temMudanca(r.answer))return {ok:false,reason:'incompleta'};
+    const info=r.info, no=refused(r.answer); if(no)return {ok:false,reason:no,lite,info};
+    if(!temMudanca(r.answer))return {ok:false,reason:'incompleta',info};
     const next=mergeAnswer(build,raw,r.answer,images.length>0||TIRAR.test(plainText(text))), built=normalize({...next,mats:[]});
     if(!built)return {ok:false,reason:'incompleta'};
     const done=describeChanges(build,built);
-    return done.length?{ok:true,raw:next,done,lite}:{ok:false,reason:'nochange',lite};
+    return done.length?{ok:true,raw:next,done,lite,info}:{ok:false,reason:'nochange',lite,info};
   }
 };

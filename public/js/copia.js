@@ -18,13 +18,14 @@ async function baixarCopia(){
   }catch(e){console.warn(e);copia.erro='Não consegui montar o arquivo.'}
   copia.ocupada=''; render();
 }
+const anotacao=n=>({pedido:n.pedido?String(n.pedido).slice(0,400):undefined,modelo:n.modelo?String(n.modelo).slice(0,60):undefined,seg:+n.seg||undefined,plano:n.plano?String(n.plano).slice(0,900):undefined});
 /* devolve só o que passa na conferência: [{id, obra, estado}] */
 function lerCopia(txt){
   const d=JSON.parse(txt); if(!d||d.app!=='construcoes-pokopia'||d.formato!==1||typeof d.obras!=='object')return null;
   return Object.entries(d.obras).map(([id,o])=>{
     if(!/^(futaba|obra[a-z0-9]{1,30})$/.test(id)||!o)return null;
     const versions=arr(o.versions).slice(-MAX_VERSIONS).filter(v=>{try{return v&&normalize({...clone(v.raw),id})}catch(e){return false}})
-      .map(v=>({raw:{...v.raw,id},note:v.note&&Array.isArray(v.note.done)&&Array.isArray(v.note.mats)?{done:v.note.done.map(x=>esc(String(x).slice(0,200))),mats:v.note.mats.map(x=>esc(String(x).slice(0,200))),back:+v.note.back||0}:null,undo:arr(v.undo).filter(k=>typeof k==='string'&&k.startsWith(id+'_')),lite:v.lite===true||undefined,fiel:typeof v.fiel==='boolean'?v.fiel:undefined}));
+      .map(v=>({raw:{...v.raw,id},note:v.note&&Array.isArray(v.note.done)&&Array.isArray(v.note.mats)?{done:v.note.done.map(x=>esc(String(x).slice(0,200))),mats:v.note.mats.map(x=>esc(String(x).slice(0,200))),back:+v.note.back||0,...anotacao(v.note)}:null,undo:arr(v.undo).filter(k=>typeof k==='string'&&k.startsWith(id+'_')),lite:v.lite===true||undefined,fiel:typeof v.fiel==='boolean'?v.fiel:undefined,info:v.info?anotacao(v.info):undefined,falhas:arr(v.falhas).slice(-5).map(f=>({...anotacao(f||{}),motivo:String((f||{}).motivo||'').slice(0,30)}))}));
     versions.slice(1).forEach(v=>{if(!v.note)v.note={done:['Ajuste'],mats:[],back:0}});
     if(!versions.length&&!baseRaw(id))return null;
     const lista=arr(o.fotos).filter(f=>typeof f==='string'&&f.length<=250000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f)).slice(0,6);

@@ -33,7 +33,7 @@ const LINE='#3b2a44';
 /* planta vista de cima: layer 'g' (chão), '1'.. ou 't' (tudo) */
 function planSVG(b,layer){
   const w=world(b), COL=colors(b), {w:NX,d:NY}=b.geo, C=12, z=+layer-1; const counts={};
-  let s=`<svg viewBox="-16 -16 ${NX*C+20} ${NY*C+34}" role="img" aria-label="Planta vista de cima">`;
+  let s=`<svg class="grade" data-camada="${layer}" data-w="${NX}" data-h="${NY}" viewBox="-30 -28 ${NX*C+34} ${NY*C+46}" role="img" aria-label="Planta vista de cima, com eixos X e Y">`;
   for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
     let t=null, faint=false, fill='#ffffff', k='';
     if(layer==='g'){ t=w.ground.get(x+','+y)||null; k=x+','+y+',0'; const o=w.out.get(k); if(o)t=o; if(!t&&w.v.get(k)){t=w.v.get(k); faint=true} if(w.v.get(k)==='prop'){t='prop';faint=false} fill=t?fillOf(COL,w,t,k):COL.grass; }
@@ -50,12 +50,12 @@ function planSVG(b,layer){
   /* número de cada objeto pronto, o mesmo da legenda */
   b.geo.props.forEach((p,i)=>{if(layer==='t'||(layer==='g'?p.z===0:z>=p.z&&z<p.z+p.h)){const X=(p.x0+p.x1+1)/2*C,Y=(p.y0+p.y1+1)/2*C;s+=`<circle cx="${X}" cy="${Y}" r="6.5" fill="#fff" stroke="${LINE}"/><text x="${X}" y="${Y+3.5}" font-size="9.5" font-weight="800" text-anchor="middle" fill="${LINE}">${i+1}</text>`}});
   const line=(a,c,d,e)=>`<line x1="${a}" y1="${c}" x2="${d}" y2="${e}" stroke="${LINE}" stroke-opacity=".45" stroke-width=".8"/>`;
-  for(let i=0;i<=Math.max(NX,NY);i+=5){
-    if(i<=NX)s+=line(i*C,0,i*C,NY*C); if(i<=NY)s+=line(0,i*C,NX*C,i*C);
+  [1,...Array.from({length:Math.floor(Math.max(NX,NY)/5)},(_,k)=>(k+1)*5),0].forEach(i=>{
+    if(i!==1&&i<=NX)s+=line(i*C,0,i*C,NY*C); if(i!==1&&i<=NY)s+=line(0,i*C,NX*C,i*C);
     if(i&&i<=NX)s+=`<text x="${i*C-6}" y="-4" font-size="10" text-anchor="middle" fill="${LINE}">${i}</text>`;
     if(i&&i<=NY)s+=`<text x="-5" y="${i*C-2}" font-size="10" text-anchor="end" fill="${LINE}">${i}</text>`;
-  }
-  s+=`<text x="${NX*C/2}" y="${NY*C+13}" font-size="11" font-weight="700" text-anchor="middle" fill="${LINE}">▼ rua (frente)</text></svg>`;
+  });
+  s+=gradeExtra(b)+`<text x="${NX*C/2}" y="${NY*C+13}" font-size="11" font-weight="700" text-anchor="middle" fill="${LINE}">▼ rua (frente)</text></svg>`;
   return {svg:s,counts};
 }
 /* fachada vista de fora */
@@ -277,7 +277,7 @@ function plantas(b){
   if(planMode()==='camada'){
     const {svg,counts}=planSVG(b,layer), i=LAYERS.findIndex(l=>l[0]===layer);
     body=`<div class="layers">${LAYERS.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
-    <div class="card plan"><h2>${layerName(layer)}</h2>${svg}
+    <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${gradeBarra(b,layer,false)}
     ${legend(b,counts)}
     <p class="fine">1 quadrado = 1 bloco. Linhas mais fortes a cada 5.${+layer>1?' Cinza claro mostra a camada de baixo.':''}</p></div>
     <div class="pager"><button class="btn white" data-layer="${LAYERS[Math.max(0,i-1)][0]}"${i<=0?' disabled':''}>‹ Anterior</button><button class="btn" data-layer="${LAYERS[Math.min(LAYERS.length-1,i+1)][0]}"${i>=LAYERS.length-1?' disabled':''}>Próxima ›</button></div>`;
@@ -377,7 +377,7 @@ function render(){
 /* "Ver planta" leva direto às camadas, que ficam abaixo do 3D */
 let toPieces=false;
 const showPieces=()=>{toPieces=false;const e=document.getElementById('pedacos');if(e)e.scrollIntoView();else window.scrollTo(0,0)};
-window.addEventListener('hashchange',()=>{open=null;resetStudio();zoom.hidden=true;render();if(toPieces)showPieces();else window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{open=null;resetStudio();pedido=levar;levar='';zoom.hidden=true;render();if(toPieces)showPieces();else window.scrollTo(0,0)});
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-open],[data-close],[data-check],[data-uncheck],[data-chip],[data-plan],[data-layer],[data-side],[data-go],[data-zoom],[data-filter]');
   if(!t)return; const d=t.dataset, {b}=current();

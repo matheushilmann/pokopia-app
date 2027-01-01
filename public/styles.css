@@ -187,6 +187,12 @@ main .name{margin:0 0 12px}
 .lista input{width:22px;height:22px;flex:none;accent-color:var(--ac-ink)}.lista b{display:block;font-size:14px}
 .copia .btn{margin-top:10px}
 
+/* eixos das camadas */
+.grade{cursor:crosshair;touch-action:manipulation}
+.posicao{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 14px;min-height:38px;font-size:13px}
+.posicao .more{margin:0 0 0 14px}.posicao .more:first-child{margin-left:0}
+.hist q{display:block;font-size:13px;margin-bottom:3px}
+
 /* escolher a IA */
 .escolha{background:var(--card);border:3px solid var(--fg);border-radius:18px;padding:11px 13px 14px;margin:10px 0}
 .escolha>p{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}.escolha .more{margin:0}

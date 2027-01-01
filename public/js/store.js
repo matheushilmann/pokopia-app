@@ -1,5 +1,6 @@
 /* ===================== CONSTRUÇÕES DA CONTA =====================
    obras[id] = {draft, deletedAt, versions:[{raw, note, undo, lite, fiel}]}  (lite: feita pelo modelo reserva; fiel: aprovada pela pessoa)
+   info, falhas e note.pedido guardam o que foi pedido e o que a IA planejou, para entender erros depois.
    Com deletedAt, a construção está em Excluídas e sai de vez depois de TRASH_DAYS.
    No banco cada versão é um texto JSON e as fotos ficam em documentos próprios.
    ================================================================ */
@@ -24,7 +25,7 @@ function saveObra(id,newPhotos){
   while(o.versions.length>MAX_VERSIONS)o.versions.splice(1,1);
   if(newPhotos)fotos[id]=newPhotos;
   const data={draft:o.draft,fotos:(fotos[id]||[]).length,
-    versions:o.versions.map(v=>JSON.stringify({raw:stripPhotos(v.raw),note:v.note,undo:v.undo,lite:v.lite,fiel:v.fiel}))};
+    versions:o.versions.map(v=>JSON.stringify({raw:stripPhotos(v.raw),note:v.note,undo:v.undo,lite:v.lite,fiel:v.fiel,info:v.info,falhas:v.falhas}))};
   Cloud.saveObra(id,data,newPhotos).catch(failed);
 }
 /* a que já vem no app só ganha registro na conta quando é mexida */
