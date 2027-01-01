@@ -158,3 +158,13 @@ a.btn{margin-bottom:12px}
 .undo{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 28px));z-index:20;display:flex;align-items:center;gap:12px;background:var(--fg);color:#fff;border-radius:16px;padding:12px 14px;font-size:13px}
 .undo p{flex:1;min-width:0;overflow-wrap:anywhere}
 .undo button{flex:none;background:var(--yellow);color:var(--fg);border:0;border-radius:99px;padding:10px 16px;font-weight:800}
+
+/* nome editável */
+.name{display:flex;align-items:center;gap:10px}
+.name h1,.name h2{min-width:0;overflow-wrap:anywhere}
+main .name{margin:0 0 12px}
+.edit{flex:none;width:44px;height:44px;border:3px solid var(--fg);border-radius:14px;background:var(--card);font-size:18px;font-weight:800;color:var(--fg)}
+.rename{background:var(--card);border:3px solid var(--fg);border-radius:18px;padding:12px 14px;margin-bottom:14px}
+.rename label{display:block;font-size:13px;font-weight:800}
+.rename input{width:100%;font-family:inherit;font-size:16px;color:var(--fg);background:#fff;border:3px solid var(--fg);border-radius:12px;padding:10px 12px;margin:8px 0 12px}
+.rename div{display:grid;grid-template-columns:1fr 1fr;gap:10px}

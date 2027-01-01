@@ -58,11 +58,11 @@ async function boot(){
     const base=['users',user.uid];
     const obraRef=id=>fb.doc(db,...base,'obras',id), fotoRef=(id,i)=>fb.doc(db,...base,'obras',id,'fotos',String(i));
     const marksRef=fb.doc(db,...base,'estado','progresso');
-    /* construção, as 6 fotos possíveis e o progresso dela, tudo junto */
-    const wipe=(w,id,keys)=>{
+    /* construção, as 6 fotos possíveis e o progresso dela, tudo junto. gone: marca de que a do app foi excluída */
+    const wipe=(w,id,keys,gone)=>{
       for(let i=0;i<6;i++)w.delete(fotoRef(id,i));
       w.delete(obraRef(id));
-      if(keys.length)w.set(marksRef,{marcas:Object.fromEntries(keys.map(k=>[k,fb.deleteField()]))},{merge:true});
+      if(keys.length||gone)w.set(marksRef,{marcas:{...Object.fromEntries(keys.map(k=>[k,fb.deleteField()])),...(gone?{[gone]:true}:{})}},{merge:true});
     };
     /* hora do servidor (vem no login), para um relógio adiantado não apagar antes do prazo */
     const serverNow=async()=>Math.min(Date.now(),Date.parse((await user.getIdTokenResult()).issuedAtTime)+72e5);
@@ -77,11 +77,12 @@ async function boot(){
       },
       trashObra:id=>fb.updateDoc(obraRef(id),{deletedAt:fb.serverTimestamp(),updatedAt:fb.serverTimestamp()}),
       restoreObra:id=>fb.updateDoc(obraRef(id),{deletedAt:fb.deleteField(),updatedAt:fb.serverTimestamp()}),
-      deleteObra:(id,keys)=>{const batch=fb.writeBatch(db);wipe(batch,id,keys);return batch.commit()},
-      /* só apaga se, no servidor, a construção já não existe ou venceu o prazo em Excluídas */
-      expireObra:(id,keys,limit)=>fb.runTransaction(db,async tx=>{
+      deleteObra:(id,keys,gone)=>{const batch=fb.writeBatch(db);wipe(batch,id,keys,gone);return batch.commit()},
+      /* só apaga se, no servidor, a construção venceu o prazo em Excluídas ou já não existe
+         (a do app pode não ter registro e estar em uso) */
+      expireObra:(id,keys,limit,gone)=>fb.runTransaction(db,async tx=>{
         const s=await tx.get(obraRef(id)), at=s.exists()&&s.data().deletedAt;
-        if(!s.exists()||(at&&at.toMillis()<=limit))wipe(tx,id,keys);
+        if(s.exists()?at&&at.toMillis()<=limit:!gone)wipe(tx,id,keys,gone);
       }),
       loadPhotos:async id=>{
         const snap=await fb.getDocs(fb.collection(db,...base,'obras',id,'fotos'));

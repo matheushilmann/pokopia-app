@@ -79,6 +79,7 @@ function commit(id,raw,done,lite){
   if(!prev){render();return}          // foi excluída enquanto a IA respondia
   const o=obras[id]||(obras[id]={draft:false,versions:[]});
   if(!o.versions.length)o.versions.push({raw:clone(prevRaw),note:null,undo:[]});
+  if(prevRaw.named)Object.assign(raw,{name:prevRaw.name,named:true});
   if((prevRaw.mats||[]).length)raw.mats=nextMats(prevRaw.mats,prev,normalize({...raw,mats:[]}));
   const next=normalize(raw);
   const undo=next.mats.flatMap(m=>{
@@ -92,7 +93,7 @@ function commit(id,raw,done,lite){
 function undoLast(id){
   const o=obras[id]; if(!o||o.versions.length<2)return;
   const v=o.versions.pop();
-  if(o.versions.length===1&&baseRaw(id))dropObra(id); else saveObra(id);
+  if(untouched(id))resetBase(id); else saveObra(id);
   reload(); setCheck(v.undo,true);
 }
 
@@ -130,7 +131,7 @@ function conferir(b){
   const photos=(b.photos.length?b.photos:[NOPHOTO]).map((p,i)=>`<button data-zoom="${b.id}" data-photo="${i}"><img src="${p}" alt="Imagem enviada ${i+1}"></button>`).join('');
   const head=draft?header('Construções','#home','Conferir','Compare e ajuste antes de salvar')
     :header(b.name,`#${b.id}-resumo`,'Pedir ajuste','Plantas e materiais são refeitos');
-  const summary=`<div class="card where"><h3>${b.name}</h3>
+  const summary=`${nameBlock(b,'h2')}<div class="card where"><h3>Resumo</h3>
     <div><span>Terreno</span><b>${b.geo.w} × ${b.geo.d}</b></div>
     <div><span>Blocos de janela</span><b>${count(b,'win')}</b></div>
     <div><span>Portas</span><b>${count(b,'door')/2}</b></div>
@@ -152,8 +153,25 @@ function conferir(b){
   </main>${draft?'':nav(b,'resumo')}`;
 }
 
+/* ---------- nome: a IA sugere, a pessoa troca se quiser ---------- */
+const NAME_MAX=40;
+let renaming=false, newName='', nameError='';
+function nameBlock(b,tag){
+  if(!renaming)return `<div class="name"><${tag}>${b.name}</${tag}><button class="edit" data-act="renomear" aria-label="Editar nome">✎</button></div>`;
+  return `<div class="rename"><label for="nome">Nome da construção</label><input id="nome" type="text" maxlength="${NAME_MAX}" autocomplete="off" enterkeyhint="done" value="${esc(newName)}">
+    ${nameError?`<p class="msg" role="alert">${nameError}</p>`:''}<div><button class="btn" data-act="salvar-nome">Salvar nome</button><button class="btn white" data-act="cancelar-nome">Cancelar</button></div></div>`;
+}
+function saveName(){
+  const {b}=current(), name=[...newName.replace(/[\p{Cc}\s]+/gu,' ').trim()].slice(0,NAME_MAX).join('');
+  if(!b)return;
+  if(!name){nameError='Escreva um nome.';render();return}
+  renaming=false; nameError='';
+  if(name!==rawOf(b.id).name){renameObra(b.id,name);reload()}
+  render();
+}
+
 /* ---------- eventos ---------- */
-function resetStudio(){pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
+function resetStudio(){renaming=false;nameError='';pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
 /* fotos que deram origem à construção, para a IA comparar com a planta */
 async function originalsOf(b){
   const all=await Promise.all(b.photos.slice(0,MAX_IMGS).map(async p=>{
@@ -179,7 +197,8 @@ async function redo(b){
   if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o modelo principal']);
   else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?'O modelo principal ainda não está disponível. A planta atual continua aqui. Tente mais tarde.':reasonText(res);render()}
 }
-document.addEventListener('input',e=>{if(e.target.id==='pedido')pedido=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='pedido')pedido=e.target.value;if(e.target.id==='nome')newName=e.target.value});
+document.addEventListener('keydown',e=>{if(e.target.id==='nome'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();saveName()}});
 document.addEventListener('change',async e=>{
   const id=e.target.id, files=[...(e.target.files||[])];
   if(id==='arquivos'&&files.length){e.target.value='';await addFiles(files)}
@@ -217,6 +236,9 @@ document.addEventListener('click',async e=>{
   else if(act==='refazer'&&!ocupado)await redo(b);
   else if(act==='desfazer'){aviso='';undoLast(b.id)}
   else if(act==='salvar'){obras[b.id].draft=false;saveObra(b.id);location.hash='#'+b.id+'-resumo'}
+  else if(act==='renomear'){renaming=true;nameError='';newName=rawOf(b.id).name||'';render();const i=document.getElementById('nome');i.focus();i.select()}
+  else if(act==='salvar-nome')saveName();
+  else if(act==='cancelar-nome'){renaming=false;render()}
   else if(act==='excluir'){trashObra(b.id);offerUndo(b.id);reload();location.hash='#home'}
   else if(act==='desfazer-exclusao'){if(obras[justTrashed])restoreObra(justTrashed);justTrashed='';reload();render()}
   else if(act==='restaurar'){if(obras[id])restoreObra(id);reload();location.hash='#'+id+'-resumo'}

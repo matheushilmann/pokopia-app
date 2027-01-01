@@ -207,7 +207,7 @@ function home(){
   const to=b=>'#'+b.id+(isDraft(b.id)?'-conferir':'-resumo'), tag=b=>isDraft(b.id)?'<span class="tag">Em conferência</span> ':'';
   const card=b=>`<a class="card build" href="${to(b)}"><img src="${photo(b)}" alt="${b.name}"><div class="pad">${tag(b)}<b>${b.name}</b><small>${b.size} · ${b.roomsLabel}</small>${bar(buildPct(b))}<small>${buildDone(b)} de ${b.mats.length} materiais prontos</small></div></a>`;
   const mini=b=>`<a class="card row mini" href="${to(b)}" data-name="${b.name.toLowerCase()}" data-state="${buildPct(b)===100?'pronta':'fazendo'}"><img class="thumb" src="${photo(b)}" alt=""><div class="tx">${tag(b)}<b>${b.name}</b><span>${b.size}</span>${bar(buildPct(b))}</div><i class="chev">›</i></a>`;
-  return `<header class="hd"><button class="out" data-act="sair">Sair</button><h1>Minhas construções</h1><p>${BUILDS.length} ${BUILDS.length===1?'construção guardada':'construções guardadas'}</p></header><main>
+  return `<header class="hd"><button class="out" data-act="sair">Sair</button><h1>Minhas construções</h1><p>${!BUILDS.length?'Nenhuma construção guardada':BUILDS.length===1?'1 construção guardada':BUILDS.length+' construções guardadas'}</p></header><main>
   ${many?`<input id="busca" class="search" type="search" placeholder="Buscar construção…" aria-label="Buscar construção"><div class="chips">${[['todas','Todas'],['fazendo','Construindo'],['pronta','Prontas']].map(([i,t],n)=>`<button class="chip${n?'':' on'}" data-filter="${i}">${t}</button>`).join('')}</div>`:''}
   ${BUILDS.map(many?mini:card).join('')}
   <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a>
@@ -234,7 +234,7 @@ function excluidas(){
   ${TRASH.length?'<p class="fine">Restaurar traz de volta a planta, as fotos e o progresso. Depois do prazo, ou em "Excluir agora", tudo é apagado e não dá para recuperar.</p>':''}</main>`;
 }
 function resumo(b){
-  return `<header class="hero"><a class="back" href="#home">‹ Construções</a><h1>${b.name}</h1><button class="photo" data-zoom="${b.id}"><img src="${photo(b)}" alt="Imagem original da ${b.name}"></button></header><main class="after-hero">
+  return `<header class="hero"><a class="back" href="#home">‹ Construções</a>${nameBlock(b,'h1')}<button class="photo" data-zoom="${b.id}"><img src="${photo(b)}" alt="Imagem original da ${b.name}"></button></header><main class="after-hero">
   <p class="progress-label">${buildDone(b)} de ${b.mats.length} materiais prontos</p>${bar(buildPct(b))}
   <a class="tile yellow" href="#${b.id}-materiais">Lista de materiais<span>→</span></a>
   <a class="tile green" href="#${b.id}-plantas">Plantas por camada<span>→</span></a>
@@ -243,7 +243,7 @@ function resumo(b){
   <a class="tile" href="#${b.id}-conferir">Pedir ajuste<span>✎</span></a>
   ${(lastVersion(b.id)||{}).lite?`<p class="tip">Feita pelo modelo reserva da IA. <a class="more" href="#${b.id}-conferir">Ver opções ›</a></p>`:''}
   <p class="fine">${b.disclaimer}</p>
-  ${obras[b.id]&&!baseRaw(b.id)?`<button class="btn white" data-act="excluir">Excluir construção</button>`:''}</main>${nav(b,'resumo')}`;
+  <button class="btn white" data-act="excluir">Excluir construção</button></main>${nav(b,'resumo')}`;
 }
 function materiais(b){
   const chips=`<div class="chips">${[['fab','Fabricar'],['col','Coletar'],['pin','Pintar']].map(([i,t])=>`<button class="chip${ui.chip===i?' on':''}" data-chip="${i}" aria-pressed="${ui.chip===i}">${t}</button>`).join('')}</div>`;
@@ -352,8 +352,10 @@ function current(){
 }
 function render(){
   if(!started)return;
-  const {b,tab}=current();
+  const {b,tab}=current(), typing=document.activeElement&&document.activeElement.id==='nome'&&document.activeElement.selectionStart;
   app.innerHTML=!b?({nova,excluidas}[tab]||home)():({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
+  /* a tela pode ser refeita enquanto a pessoa digita o nome */
+  const field=document.getElementById('nome'); if(field&&typeof typing==='number'){field.focus();field.setSelectionRange(typing,typing)}
   const cv=document.getElementById('iso'); if(cv)draw3D(b,cv);
   if(open&&b){const old=sheet.querySelector('.panel'), top=old?old.scrollTop:0; sheet.innerHTML=sheetHTML(b); sheet.hidden=false; sheet.querySelector('.panel').scrollTop=top; if(old)sheet.classList.add('still')}
   else{sheet.hidden=true;sheet.innerHTML='';sheet.classList.remove('still')}
@@ -384,5 +386,5 @@ function filter(){
   document.querySelectorAll('.mini').forEach(c=>c.hidden=!(c.dataset.name.includes(q)&&(f==='todas'||c.dataset.state===f)));
 }
 document.addEventListener('input',e=>{if(e.target.id==='busca')filter()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){open=null;zoom.hidden=true;render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){open=null;renaming=false;zoom.hidden=true;render()}});
 function startApp(){started=true;reload();render()}
