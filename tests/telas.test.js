@@ -104,14 +104,21 @@ await parte('celular', { width: 390, height: 844 }, async t => {
   await t.ok('pedido fora do jogo é barrado', (await t.texto('.msg')).includes('Só ajusto'));
   await pg.fill('#pedido', 'coloque uma torre, uma piscina no pátio e mais duas portas'); await pg.click('[data-act="ajustar"]');
   const tempo = () => pg.evaluate(() => previsao('principal', { kind: 'ajustar', imagens: 0, texto: pedido, planta: 0 })), dificil = await tempo();
-  await t.ok('mostra as duas IAs com o tempo de cada uma', /Helium[\s\S]*≈ 3 minutos[\s\S]*Lite[\s\S]*≈ 50 segundos/.test(await t.texto('.escolha')) && !(await t.texto('.escolha')).includes('por dia'));
+  await t.ok('mostra as duas IAs com o tempo de cada uma', /Helium[\s\S]*≈ 2 minutos[\s\S]*Lite[\s\S]*≈ 50 segundos/.test(await t.texto('.escolha')) && !(await t.texto('.escolha')).includes('por dia'));
   await pg.fill('#pedido', 'telhado azul'); await t.ok('pedido simples tem previsão menor, e mudar o texto refaz a escolha', await tempo() < dificil / 2 && await pg.locator('.escolha').count() === 0);
   await t.pedir('mais uma janela'); await pg.waitForSelector('.hist');
   await t.ok('ajuste aparece no histórico', (await t.texto('.hist')).includes('Janelas'));
   await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(150); await t.ok('desfaz o ajuste', await pg.locator('.hist').count() === 0);
+  /* a IA manda só o que mudou; o resto da planta tem que continuar lá */
+  const antes = await pg.evaluate(() => { const g = current().b.geo; return [g.open.length, g.roofs.length, g.walls.length]; });
+  await t.pedir('coloque uma janelinha'); await pg.waitForSelector('.hist'); const depois = await pg.evaluate(() => { const g = current().b.geo; return [g.open.length, g.roofs.length, g.walls.length]; });
+  await t.ok('resposta parcial não apaga o resto', depois[0] === antes[0] + 1 && depois[1] === antes[1] && depois[2] === antes[2]);
+  await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(150);
+  await t.pedir('coloque uma claraboia'); await pg.waitForSelector('.msg');
+  await t.ok('só o plano, sem a mudança: avisa e deixa tentar de novo', (await t.texto('.msg')).includes('incompleta') && await pg.isVisible('.modelo.principal')); await pg.click('[data-act="desistir"]');
   /* demorado: ninguém troca a IA sozinho */
   await pg.evaluate(() => { window.__lento = 600000; }); await t.pedir('mais uma janela'); await pg.waitForSelector('.wait');
-  await t.ok('mostra a previsão e o relógio', (await t.texto('.wait')).includes('Previsão: 2 minutos') && await pg.isHidden('[data-act="usar-reserva"]'));
+  await t.ok('mostra a previsão e o relógio', (await t.texto('.wait')).includes('Previsão: 1 minuto') && await pg.isHidden('[data-act="usar-reserva"]'));
   await pg.evaluate(() => { espera.desde -= 600000; }); await pg.waitForSelector('[data-act="usar-reserva"]');
   await t.ok('10 minutos depois continua com a IA escolhida', (await t.texto('.wait')).includes('com o Helium') && await pg.evaluate(() => !window.__calls.some(c => c.templateId.includes('-lite-'))));
   await pg.click('[data-act="usar-reserva"]'); await pg.waitForSelector('.hist'); await pg.evaluate(() => { window.__lento = 0; });

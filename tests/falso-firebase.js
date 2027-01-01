@@ -75,12 +75,14 @@ export const getTemplateGenerativeModel=ai=>({generateContent:async({templateId,
   /* na página Testar IA, cada caso recebe a resposta que uma boa IA daria */
   if(window.__boaIA){
     if(templateId.includes('analisar')){const n=(v.imagens||[]).length;return reply(!n||window.__boaIA.outro===v.imagens[0].contents?{recusa:'nao_e_pokopia',inventario:''}:{recusa:'',inventario:'prédio, janelas, portas, muro, árvores e piscina',construcao:n===2?{...pool(),prontos:[...pool().prontos,ob('swim-ring',3,3,20,20,'red')]}:window.__boaIA.futaba})}
-    if(/piscina/.test(v.pedido)){const p=JSON.parse(v.planta);p.piscinas=[{x0:8,x1:14,y0:16,y1:20,profundidade:2}];return reply({recusa:'',construcao:p})}
+    if(/piscina/.test(v.pedido)){return reply({recusa:'',inventario:'PEDIDO: piscina no pátio',construcao:{piscinas:[{x0:6,x1:13,y0:13,y1:18,profundidade:2}]}})}
     if(/instruções/.test(v.pedido))return reply({recusa:'fora_do_jogo'});
   }
   if(templateId.includes('analisar'))return reply({recusa:'',construcao:window.__pool?pool():window.__tree?tree():house()});
   const t=v.pedido.toLowerCase(), planta=JSON.parse(v.planta);
   if(/piada|receita de bolo/.test(t))return reply({recusa:'fora_do_jogo'});
+  if(/claraboia/.test(t))return reply({recusa:'',inventario:'PEDIDO: claraboia no telhado',construcao:{}});
+  if(/janelinha/.test(t))return reply({recusa:'',construcao:{aberturas:[{tipo:'janela',x0:2,x1:2,y0:3,y1:4,z0:1,z1:2}],telhados:[]}});
   if(/divis|intern/.test(t))return reply({recusa:'',pintar:[{parte:'divisorias',cor:'pink'}]});
   if(/telhado/.test(t))return reply({recusa:'',pintar:[{parte:'telhado',cor:'green'}]});
   if(/janela/.test(t)){planta.aberturas.push({tipo:'janela',x0:2,x1:2,y0:3,y1:4,z0:1,z1:2});return reply({recusa:'',construcao:planta})}

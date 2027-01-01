@@ -23,10 +23,12 @@ for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1', 'pokopia-analisar
   const out = await dp.render('---\n' + front + '---\n' + body, { input: { catalogo: 'swim-ring = boia', pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
   const s = out.output.schema;
   conferir(s, id);
-  assert.equal(s.properties.construcao.required.length, 19);
+  assert.equal(Object.keys(s.properties.construcao.properties).length, 19);
+  /* na análise a planta vem inteira; no ajuste, só o que mudou */
+  assert.equal((s.properties.construcao.required || []).length, id.includes('analisar') ? 19 : 0);
   assert.equal(out.model, id.includes('-lite-') ? CONFIG.modelos.reserva : CONFIG.modelos.principal, id + ': rode npm run templates');
   assert.equal(out.config.thinkingConfig.thinkingLevel, 'medium');
-  assert.deepEqual(s.required, id.includes('analisar') ? ['recusa', 'inventario'] : ['recusa']);
+  assert.deepEqual(s.required, id.includes('analisar') ? ['recusa', 'inventario'] : ['recusa', 'inventario', 'construcao']);
   assert.ok(out.messages.some(m => m.content.some(p => (p.text || '').includes('swim-ring = boia'))), id + ': catálogo não entrou');
   assert.ok(s.properties.construcao.properties.comodos.items.properties.itens);
   assert.ok(out.messages.some(m => m.role === 'system') && out.messages.some(m => m.role === 'user'));

@@ -59,11 +59,28 @@ function fromAI(c){
 }
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 /* aplica a resposta de um ajuste sobre a construção atual */
-function mergeAnswer(build,raw,answer){
+const TIRAR=/\b(tir\w*|remov\w*|apag\w*|exclu\w*|delet\w*|sem|so|apenas|menos|menor\w*|diminu\w*|troc\w*|substitu\w*|mud\w*|mov\w*|diferente\w*|errad\w*|corrij\w*|corrig\w*|igual|parecid\w*|foto\w*|refa\w*)\b/;
+/* a IA devolve só os campos que mudaram; o resto vem da planta atual. Se ninguém pediu para tirar
+   nem corrigir e uma lista volta menor, ela mandou só a novidade: junta, em vez de apagar o resto */
+function completar(atual,mudou,podeTirar){
+  const out={...atual};
+  Object.entries(mudou||{}).forEach(([k,v])=>{
+    if(!own(atual,k)||v===null||v===undefined)return;
+    if(Array.isArray(atual[k])){if(!Array.isArray(v))return;
+      const ja=new Set(atual[k].map(x=>JSON.stringify(x)));
+      out[k]=podeTirar||v.length>=atual[k].length?v:[...atual[k],...v.filter(x=>!ja.has(JSON.stringify(x)))]}
+    else if(typeof atual[k]==='object'){if(typeof v==='object')out[k]={...atual[k],...Object.fromEntries(Object.entries(v).filter(([,x])=>x!==''&&x!==null))}}
+    else out[k]=v;
+  });
+  return out;
+}
+/* respondeu alguma mudança, e não só o plano */
+const temMudanca=a=>arr(a.pintar).length>0||!!a.construcao&&Object.keys(a.construcao).length>0;
+function mergeAnswer(build,raw,answer,podeTirar=true){
   let next=JSON.parse(JSON.stringify(raw));
   next.look=Object.assign({},build.look,next.look);
-  if(answer.construcao){
-    const before=toAI(build,raw), made=fromAI(answer.construcao);
+  if(answer.construcao&&Object.keys(answer.construcao).length){
+    const before=toAI(build,raw), made=fromAI(completar(before,answer.construcao,podeTirar));
     const after=toAI(Object.assign({},build,{look:Object.assign({},build.look,made.look)}),made);
     const shell=same(before.volumes,after.volumes)&&same(before.terreno,after.terreno);
     /* só substitui o que realmente mudou, para não perder os detalhes feitos à mão */

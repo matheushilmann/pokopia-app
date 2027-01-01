@@ -39,7 +39,7 @@ const nomeModelo=q=>{const m=Cloud.modelos[q];return /lite/.test(m)?'Lite':m.rep
    Parte de quanto pedidos do mesmo tipo levaram neste aparelho e aumenta conforme
    o tamanho do pedido (quantas mudanças, imagens e peças na planta). */
 const TEMPOS_LS='pokopia-tempos-v2';
-const PADRAO={principal:{cor:45,mudanca:110,foto:50,fotos:60},reserva:{cor:12,mudanca:30,foto:20,fotos:25}};
+const PADRAO={principal:{cor:45,mudanca:60,foto:50,fotos:60},reserva:{cor:12,mudanca:30,foto:20,fotos:25}};
 let tempos={}, espera=null, esperaRelogio=0, telaAcesa=null, semCota={};
 try{tempos=JSON.parse(localStorage.getItem(TEMPOS_LS))||{}}catch(e){}
 const CORES=/\b(cor|cores|pint\w*|amarel\w*|azu\w*|rosas?|branc\w*|vermelh\w*|verde\w*|marrom|laranja|rox\w*|cinza|pret\w*)\b/;
@@ -120,7 +120,8 @@ const AI={
     const r=await ask('ajustar',{catalogo:catalogText(),pedido:text.replace(/[<>{}]/g,' ').slice(0,400),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
-    const next=mergeAnswer(build,raw,r.answer), built=normalize({...next,mats:[]});
+    if(!temMudanca(r.answer))return {ok:false,reason:'incompleta'};
+    const next=mergeAnswer(build,raw,r.answer,images.length>0||TIRAR.test(plainText(text))), built=normalize({...next,mats:[]});
     if(!built)return {ok:false,reason:'incompleta'};
     const done=describeChanges(build,built);
     return done.length?{ok:true,raw:next,done,lite}:{ok:false,reason:'nochange',lite};

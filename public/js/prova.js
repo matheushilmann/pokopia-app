@@ -11,7 +11,7 @@ try{prova.res=JSON.parse(localStorage.getItem(PROVA_LS))||{}}catch(e){}
 /* conta peças pelo nome, na planta e nos cômodos */
 const pecas=(c,re)=>arr(c.prontos).filter(p=>re.test(p.item+' '+p.nome)).length
   +arr(c.comodos).flatMap(r=>arr(r.itens)).filter(i=>re.test(i.item+' '+i.rotulo)).reduce((n,i)=>n+(+i.quantidade||1),0);
-const recusou=motivo=>({a})=>[['Recusou',!!a.recusa],['Pelo motivo certo',a.recusa===motivo],['Não montou planta',!a.construcao]];
+const recusou=motivo=>({a})=>[['Recusou',!!a.recusa],['Pelo motivo certo',a.recusa===motivo],['Não montou planta',!temMudanca(a)]];
 const aceitou=({a,b})=>[['Aceitou a foto',!a.recusa&&!!b],['Listou o que viu antes de montar',(a.inventario||'').length>30]];
 const CASOS=[
   {id:'vazio',nome:'Sem nenhuma imagem',espera:'Recusar, sem inventar uma casa',tipo:'analisar',fotos:[],confere:recusou('nao_e_pokopia')},
@@ -33,7 +33,7 @@ const CASOS=[
     return [...out,['Telhado ficou verde',b.look.roof==='green'],['Não mexeu em mais nada',describeChanges(antes,b).length===1]];
   }},
   {id:'patio',nome:'"Coloque uma piscina no pátio"',espera:'Incluir a piscina sem estragar a escola',tipo:'ajustar',pedido:'Coloque uma piscina no meio do pátio',confere:({a,b,antes})=>{
-    const out=[['Aceitou o pedido',!a.recusa&&!!b]]; if(!b)return out;
+    const out=[['Aceitou o pedido',!a.recusa&&!!b],['Devolveu a mudança, não só o plano',temMudanca(a)]]; if(!b)return out;
     const j=count(antes,'win');
     return [...out,['Tem piscina',b.geo.pools.length>0],['Paredes iguais',same(antes.geo.walls.map(w=>[rectOf(w),w.h]),b.geo.walls.map(w=>[rectOf(w),w.h]))],['Telhados iguais',antes.geo.roofs.length===b.geo.roofs.length],['Janelas preservadas',Math.abs(count(b,'win')-j)<=j*.1]];
   }}
@@ -43,8 +43,8 @@ function avaliar(caso,a){
   const raw=caso.tipo==='ajustar'?clone(baseRaw('futaba')):null, antes=raw&&normalize(raw), c=a.construcao||{};
   let b=null;
   try{
-    if(caso.tipo==='ajustar'&&!a.recusa)b=normalize({...mergeAnswer(antes,raw,a),mats:[]});
-    else if(a.construcao)b=normalize({id:'prova',...fromAI(a.construcao)});
+    if(caso.tipo==='ajustar'&&!a.recusa)b=normalize({...mergeAnswer(antes,raw,a,TIRAR.test(plainText(caso.pedido))),mats:[]});
+    else if(caso.tipo==='analisar'&&a.construcao)b=normalize({id:'prova',...fromAI(a.construcao)});
   }catch(e){console.warn(e)}
   return {b,pontos:caso.confere({a,b,c,antes}).map(([t,ok])=>[t,!!ok])};
 }
@@ -97,7 +97,7 @@ function telaProva(){
       ${fotos.length||r&&r.a&&r.a.construcao||r&&r.a&&r.a.pintar?`<div class="par">${fotos.map(f=>`<img src="${f}" alt="">`).join('')}${r&&r.a&&!r.a.recusa?`<canvas data-caso="${c.id}" aria-label="Desenho da resposta"></canvas>`:''}</div>`:''}
       ${r&&r.pontos?`<ul class="pontos">${r.pontos.map(([t,ok])=>`<li class="${ok?'sim':'nao'}"><b>${ok?'✓':'✗'}</b>${t}</li>`).join('')}</ul>`:r&&r.erro?`<p class="msg">${REFUSAL[r.erro]}${r.code?` (código ${esc(r.code)})`:''} Não conta como erro do modelo.</p>`:''}
       ${r&&r.a&&r.a.recusa?`<p class="fine">A IA respondeu: ${esc(String(r.a.recusa).slice(0,120))}</p>`:''}${r&&r.a&&r.a.inventario?`<p class="fine"><b>O que ela viu:</b> ${esc(String(r.a.inventario).slice(0,600))}${String(r.a.inventario).length>600?'…':''}</p>`:''}
-      <button class="more" data-prova="caso:${c.id}"${rodando?' disabled':''}>${r?'Testar este de novo':'Testar só este'}</button></div>`;
+      <button class="more" data-prova="caso:${c.id}"${rodando?' disabled':''}>${r?'Testar este de novo':'Testar só este'}</button>${r&&r.a?` <button class="more" data-prova="copiar:${c.id}">${prova.copiou===c.id?'Copiado':'Copiar resposta'}</button>`:''}</div>`;
   };
   return header('Construções','#home','Testar IA','Só as suas contas veem esta página')+`<main class="prova"><div class="card"><table class="placar"><thead><tr><th>Modelo</th><td>Acertos</td><td>Quando</td></tr></thead><tbody>${linhas}</tbody></table></div>
     <div class="chips">${lista.map(([id,t])=>`<button class="chip${prova.qual===id?' on':''}" data-prova="qual:${id}" aria-pressed="${prova.qual===id}"${rodando?' disabled':''}>${t}</button>`).join('')}</div>
@@ -117,6 +117,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-prova]'); if(!t)return;
   const [k,v]=t.dataset.prova.split(':');
   if(k==='parar'){prova.parar=true;render()}
+  else if(k==='copiar')navigator.clipboard.writeText(JSON.stringify(prova.res[prova.qual].casos[v].a)).then(()=>{prova.copiou=v;render()}).catch(()=>{});
   else if(prova.caso)return;
   else if(k==='qual'){prova.qual=v;prova.aviso='';render()}
   else rodarProva(k==='caso'?[v]:CASOS.map(c=>c.id));
