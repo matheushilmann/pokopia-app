@@ -125,28 +125,35 @@ function liteNotice(b){
       <button class="btn white" data-act="refazer"${ocupado?' disabled':''}>${ocupado||'Refazer com o modelo principal'}</button>${avisoRefazer?`<span role="alert">${avisoRefazer}</span>`:''}</div>`
     :`<div class="msg" role="status"><b>Último ajuste feito pelo modelo reserva.</b> O modelo principal da IA estava indisponível. Se o resultado não ficou bom, desfaça e peça de novo mais tarde.</div>`;
 }
-function conferir(b){
-  const o=obras[b.id], draft=isDraft(b.id), history=o?o.versions.slice(1):[];
+/* números da planta, para conferir com a foto */
+function summaryCard(b){
   const unknown=b.rooms.flatMap(([,items])=>items.filter(i=>i[3]==='unknown').map(i=>i[1]));
-  const photos=(b.photos.length?b.photos:[NOPHOTO]).map((p,i)=>`<button data-zoom="${b.id}" data-photo="${i}"><img src="${p}" alt="Imagem enviada ${i+1}"></button>`).join('');
-  const head=draft?header('Construções','#home','Conferir','Compare e ajuste antes de salvar')
-    :header(b.name,`#${b.id}-resumo`,'Pedir ajuste','Plantas e materiais são refeitos');
-  const summary=`${nameBlock(b,'h2')}<div class="card where"><h3>Resumo</h3>
+  return `<div class="card where"><h3>Resumo</h3>
     <div><span>Terreno</span><b>${b.geo.w} × ${b.geo.d}</b></div>
     <div><span>Blocos de janela</span><b>${count(b,'win')}</b></div>
     <div><span>Portas</span><b>${count(b,'door')/2}</b></div>
     ${b.geo.pools.length?`<div><span>Piscina</span><b>${b.geo.pools.map(p=>`${p.x1-p.x0+1} × ${p.y1-p.y0+1}, fundo ${p.depth}`).join('; ')}</b></div>`:''}${b.geo.decks.length?`<div><span>Plataformas</span><b>${b.geo.decks.length}</b></div>`:''}${b.geo.stairs.length?`<div><span>Escadas</span><b>${b.geo.stairs.length}</b></div>`:''}${b.geo.props.length?`<div><span>Objetos na planta</span><b>${b.geo.props.length}</b></div>`:''}
     <div><span>Tipos de material</span><b>${b.mats.length}</b></div>
     ${unknown.length?`<p class="fine"><b>A conferir:</b> ${unknown.join(', ')} (fora do catálogo).</p>`:''}</div>`;
+}
+function historyCard(b){
+  const o=obras[b.id], history=o?o.versions.slice(1):[];
+  return history.length?`<div class="card"><h2>Ajustes feitos</h2><ul class="hist">${history.map(v=>`<li><b>${v.note.done.join(' · ')}</b>${v.note.mats.length?`<span>${v.note.mats.join('<br>')}</span>`:'<span>Sem mudança na quantidade de material.</span>'}${v.note.back?`<span>${v.note.back} ${v.note.back===1?'etapa voltou':'etapas voltaram'} a ficar pendente${v.note.back===1?'':'s'}.</span>`:''}</li>`).join('')}</ul><button class="btn white" data-act="desfazer">Desfazer último ajuste</button></div>`:'';
+}
+function conferir(b){
+  const draft=isDraft(b.id);
+  const photos=(b.photos.length?b.photos:[NOPHOTO]).map((p,i)=>`<button data-zoom="${b.id}" data-photo="${i}"><img src="${p}" alt="Imagem enviada ${i+1}"></button>`).join('');
+  const head=draft?header('Construções','#home','Conferir','Compare e ajuste antes de salvar')
+    :header(b.name,`#${b.id}-resumo`,'Pedir ajuste','Plantas e materiais são refeitos');
   return head+`<main><div class="strip">${photos}</div>
-  ${liteNotice(b)}${draft?summary:''}${planCard(b)}
+  ${liteNotice(b)}${draft?nameBlock(b,'h2')+summaryCard(b):''}${planCard(b)}
   <div class="card"><h2>Pedir ajuste</h2><p class="fine">Diga o que mudar ou o que está diferente da foto. Outros assuntos são recusados.</p>
     <textarea id="pedido" maxlength="400" rows="4" placeholder="Ex.: a plataforma da esquerda é mais alta e falta a escada até ela" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
     <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado||'Aplicar ajuste'}</button>
     <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
     ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}
   </div>
-  ${history.length?`<div class="card"><h2>Ajustes feitos</h2><ul class="hist">${history.map(v=>`<li><b>${v.note.done.join(' · ')}</b>${v.note.mats.length?`<span>${v.note.mats.join('<br>')}</span>`:'<span>Sem mudança na quantidade de material.</span>'}${v.note.back?`<span>${v.note.back} ${v.note.back===1?'etapa voltou':'etapas voltaram'} a ficar pendente${v.note.back===1?'':'s'}.</span>`:''}</li>`).join('')}</ul><button class="btn white" data-act="desfazer">Desfazer último ajuste</button></div>`:''}
+  ${historyCard(b)}
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
   ${draft?`<button class="btn" data-act="salvar">Salvar construção</button><button class="btn white" data-act="descartar">${armed==='descartar'?'Toque de novo para descartar':'Descartar'}</button>`
     :`<a class="btn white" href="#${b.id}-resumo">Voltar à construção</a>`}
@@ -185,7 +192,7 @@ async function askChange(b,text,images){
   const originals=await originalsOf(b);
   const res=await AI.adjust(b,rawOf(b.id),text,images,{originals,onLite:()=>{ocupado='Principal indisponível, tentando o reserva…';render()}});
   ocupado='';
-  if(res.ok){pedido='';commit(b.id,res.raw,res.done,res.lite)} else{aviso=reasonText(res);render()}
+  if(res.ok){pedido='';deskLeft='ajustes';deskPhoto=null;commit(b.id,res.raw,res.done,res.lite)} else{aviso=reasonText(res);render()}
 }
 /* mesma análise, com as mesmas imagens, agora só no modelo principal */
 async function redo(b){

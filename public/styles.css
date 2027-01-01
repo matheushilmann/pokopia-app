@@ -168,3 +168,107 @@ main .name{margin:0 0 12px}
 .rename label{display:block;font-size:13px;font-weight:800}
 .rename input{width:100%;font-family:inherit;font-size:16px;color:var(--fg);background:#fff;border:3px solid var(--fg);border-radius:12px;padding:10px 12px;margin:8px 0 12px}
 .rename div{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ===================== computador ===================== */
+@media (min-width:1024px){
+#app{max-width:none;padding-bottom:40px}
+.hd{padding:28px max(40px,calc((100vw - 1200px)/2)) 24px}
+.hd h1{font-size:34px}.hd p{font-size:15px}
+.hd~main{max-width:1280px;margin-inline:auto;padding:28px 40px}
+.hd~main:has(.add,.gone){display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:22px;align-items:start}
+.hd~main:has(.add,.gone)>:not(.build,.add,.gone){grid-column:1/-1;margin-block:0}
+.hd~main:has(.add,.gone)>.card{margin:0}
+.hd~main:has(.pick){max-width:820px}
+.build img{height:210px}
+.add{align-self:stretch;display:grid!important;align-content:center;min-height:200px}
+.add[hidden]{display:none!important}
+.search{max-width:520px}
+.trash{max-width:330px}
+.thumbs{grid-template-columns:repeat(4,1fr)}
+#sheet .panel{top:50%;bottom:auto;transform:translateY(-50%);max-width:560px;border-bottom:3px solid var(--fg);border-radius:26px;padding:20px 22px 22px;animation:none}
+.grab{display:none}
+#zoom .scroll{max-height:none;cursor:zoom-out}
+#zoom .scroll img{width:100vw;height:92vh;object-fit:contain}
+#zoom .x{z-index:1}
+
+.na-mesa #app{padding:0;min-height:0}
+.mesa{display:grid;grid-template:auto minmax(0,1fr)/280px minmax(0,1fr) 312px;height:100vh;height:100dvh;min-height:560px}
+.bar-top{grid-column:1/-1;display:flex;align-items:center;gap:14px;min-height:68px;padding:9px 20px;background:var(--card);border-bottom:3px solid var(--fg)}
+.bar-top .back{flex:none;padding:6px 14px 6px 0;border-right:2px solid var(--line)}
+.bar-top .name{min-width:0}.bar-top h1{font-size:23px}
+.bar-top .edit{width:38px;height:38px;font-size:16px;border-radius:12px}
+.bar-top .grow{flex:1}
+.bar-top .progress-label{flex:none}.bar-top .bar{width:clamp(90px,15vw,240px);flex:none;margin:0}
+.mesa .btn{width:auto;flex:none;margin:0;padding:8px 15px;font-size:14px;border-radius:14px;white-space:nowrap}
+.bar-top .rename{display:flex;align-items:center;gap:10px;margin:0;padding:0;border:0;background:none}
+.bar-top .rename label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bar-top .rename input{width:300px;margin:0;padding:7px 12px}
+.bar-top .rename .msg{margin:0;padding:6px 10px;white-space:nowrap}
+.bar-top .rename div{display:flex}
+
+.side{display:flex;flex-direction:column;min-height:0;padding:16px 0 0 16px;border-right:3px solid var(--fg)}
+.side.right{border-right:0;border-left:3px solid var(--fg)}
+.side .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 16px 20px 0;scrollbar-width:thin;scrollbar-color:#cdb994 transparent}
+.ttl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:2px 18px 12px 2px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px 0}
+.tab{border:2px solid var(--fg);border-radius:99px;background:var(--card);padding:6px 11px;font-size:13px;font-weight:700}
+.tab.on{background:var(--yellow)}
+.lead{font-size:14px;margin:2px 0 12px}
+.side .card{box-shadow:none;border-width:2px;border-radius:16px;margin-bottom:12px}
+.side .msg .btn,.side .card .btn{white-space:normal;margin-top:10px}
+.steps,.mats{list-style:none}
+.steps li{display:flex;gap:10px;align-items:flex-start;padding:5px 8px 5px 6px}
+.steps .n{flex:none;width:30px;height:30px;border:2px solid var(--fg);border-radius:50%;background:var(--card);font-size:13px;font-weight:800;padding:0}
+.steps .n.ok{background:var(--green)}
+.steps .t{flex:1;border:0;background:none;padding:4px 0;text-align:left;font-weight:700}
+.steps .done .t{color:var(--mut)}
+.steps .now{margin:5px 0 9px;padding:11px 12px 14px 9px;background:var(--yellow);border:3px solid var(--fg);border-radius:16px;box-shadow:0 4px 0 var(--fg)}
+.steps .now .n:not(.ok){background:var(--ac-ink);color:#fff}
+.steps .now>div{flex:1;min-width:0}.steps .now p{font-size:13.5px}
+.do{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:10px}
+.mesa .do .btn{padding:6px 12px;font-size:13px;box-shadow:0 3px 0 var(--fg)}
+.do .more{margin:0;color:var(--fg)}
+.mats li{display:flex;align-items:center;gap:10px;border-bottom:2px solid var(--line)}
+.mats .ck{width:26px;height:26px;border-color:var(--fg);border-radius:8px}
+.mats .ck.on{background:var(--green);border-color:var(--fg);color:var(--fg)}
+.mt{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:8px 0;text-align:left}
+.mt img{width:36px;height:36px;object-fit:contain;flex:none}
+.mt span{flex:1;min-width:0}.mt b{display:block;font-size:14px;line-height:1.25}.mt small{line-height:1.3}
+.mt strong{font-size:14px;font-variant-numeric:tabular-nums}
+.mt:hover b,.steps .t:hover{text-decoration:underline}
+.mats .done b,.mats .done strong{color:var(--mut);text-decoration:line-through}
+.side h3{margin:16px 0 4px}.side .card h3{margin-top:0}
+
+.stage{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) auto;gap:12px;min-width:0;min-height:0;padding:16px;background:var(--sky)}
+.tools{display:flex;align-items:center;gap:14px;min-width:0}
+.seg{display:flex;flex:none;border:3px solid var(--fg);border-radius:14px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 16px;font-size:14px;font-weight:800}
+.seg button+button{border-left:3px solid var(--fg)}
+.seg .on{background:var(--yellow)}.seg button:focus-visible{outline-offset:-5px}
+.view{grid-column:1;display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden}
+.rule{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:5px;min-height:0;overflow-y:auto;padding:2px;scrollbar-width:thin}
+.rule .layer{min-width:56px;border-radius:11px;padding:6px 8px}
+.stage .card{box-shadow:none;margin:0}
+.flat{display:grid;grid-template-rows:minmax(0,1fr) auto;width:100%;height:100%;min-height:0;padding:12px 14px}
+.flat svg{display:block;width:100%;height:100%;min-height:0}
+.flat .fine,.flat .legend{margin-top:6px}
+.walls{width:100%;height:100%;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-content:start;scrollbar-width:thin}
+.walls>:first-child,.walls .total{grid-column:1/-1;margin:0}
+.pic{width:100%;height:100%;min-height:0;display:grid;place-items:center;border:0;background:none;padding:0;cursor:zoom-in}
+.pic img{max-width:100%;max-height:100%;min-height:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 0 var(--fg))}
+.foot{grid-column:1/-1;display:flex;align-items:flex-end;gap:16px;min-width:0}
+.ref{flex:none;width:210px;border:3px solid var(--fg);border-radius:16px;overflow:hidden;background:var(--card);padding:0;text-align:left;font-size:13px;font-weight:800;box-shadow:0 4px 0 var(--fg)}
+.ref img{display:block;width:100%;height:118px;object-fit:cover}
+.ref canvas{display:block;margin:0 auto}
+.ref span{display:block;padding:6px 11px;border-top:3px solid var(--fg)}
+.ref:hover span{background:var(--yellow)}
+.ask{flex:1;min-width:0}
+.ask .msg,.ask .busy{margin:0 0 10px;text-align:left}.ask .busy{background:var(--card);border:2px solid var(--fg);border-radius:14px;padding:9px 12px}
+.askbox{display:flex;align-items:flex-end;gap:10px;background:var(--card);border:3px solid var(--fg);border-radius:18px;box-shadow:0 4px 0 var(--fg);padding:9px 10px 12px 14px}
+.askbox textarea{flex:1;min-width:0;min-height:38px;max-height:130px;margin:0;padding:7px 0;border:0;border-radius:6px;resize:none;font-size:15px}
+.askbox textarea:focus-visible{outline:0}.askbox:has(textarea:focus-visible){outline:3px solid var(--ac);outline-offset:3px}
+}
+@media (min-width:1024px) and (max-width:1279px){.askbox{flex-wrap:wrap;justify-content:flex-end;gap:4px 8px}.askbox textarea{flex-basis:100%}.mesa .askbox .btn{padding:6px 11px;font-size:13px}}
+@media (min-width:1280px){.mesa{grid-template-columns:312px minmax(0,1fr) 340px}}
+@media (min-width:1700px){.mesa{grid-template-columns:360px minmax(0,1fr) 400px}.ref{width:270px}.ref img{height:152px}}
+@media (min-width:1024px) and (max-height:760px){.ref{width:160px}.ref img{height:88px}.stage{gap:10px;padding:12px}.rule .layer{padding:4px 8px}}

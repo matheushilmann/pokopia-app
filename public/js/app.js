@@ -102,11 +102,12 @@ function viewCard(b){
   const side=SIDES_UI.some(x=>x[0]===ui.side)?ui.side:'f';
   return `<div class="card plan"><h2>Construção inteira</h2><div class="chips sides">${SIDES_UI.map(([i,t])=>`<button class="chip${side===i?' on':''}" data-side="${i}" aria-pressed="${side===i}">${t}</button>`).join('')}</div>${viewSVG(b,side)}<p class="fine">O que está mais longe aparece mais claro. Os números à esquerda são as camadas.</p></div>`;
 }
-/* visão 3D simples */
-function draw3D(b,cv){
+/* visão 3D simples. to.cut: mostra só até essa camada; to.w e to.h: espaço a preencher */
+function draw3D(b,cv,to={}){
   const w=world(b), COL=colors(b), {w:NX,d:NY}=b.geo, u=12, c=u*.866, H=w.top;
-  const W=Math.ceil((NX+NY)*c)+8, Hh=Math.ceil((NX+NY)*.5*u+H*u)+8, dpr=window.devicePixelRatio||1;
-  cv.width=W*dpr; cv.height=Hh*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.lineWidth=.5; g.strokeStyle='rgba(59,42,68,.55)';
+  const W=Math.ceil((NX+NY)*c)+8, Hh=Math.ceil((NX+NY)*.5*u+H*u)+8, fit=to.w&&to.h?Math.min(to.w/W,to.h/Hh):0, dpr=(window.devicePixelRatio||1)*(fit||1);
+  const max=to.cut==='g'?0:+to.cut||Infinity;
+  cv.width=W*dpr; cv.height=Hh*dpr; if(fit){cv.style.width=W*fit+'px';cv.style.height=Hh*fit+'px'} const g=cv.getContext('2d'); g.scale(dpr,dpr); g.lineWidth=.5; g.strokeStyle='rgba(59,42,68,.55)';
   const ox=4, oy=H*u+NX*.5*u+4;
   const P=(x,y,z)=>[ox+(x+y)*c, oy-((x-y)*.5*u+z*u)];
   const shade=(h,f)=>{const n=parseInt(h.slice(1),16);return `rgb(${(n>>16&255)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`};
@@ -128,11 +129,11 @@ function draw3D(b,cv){
     if(p.ref==='beach-parasol'){box(cx-.08,cx+.08,cy-.08,cy+.08,z,z+p.h-.3,'#b08060');disc(1.15,z+p.h-.5,shade(col,.85));disc(.8,z+p.h-.25,col);return}
     box(p.x0+.12,p.x1+.88,p.y0+.12,p.y1+.88,z,z+(p.h===1?.5:p.h-.2),col);
   };
-  const list=[]; [w.v,w.out].forEach(m=>m.forEach((t,k)=>{const [x,y,z]=k.split(',').map(Number);list.push([x,y,z,t,k])}));
+  const list=[]; [w.v,w.out].forEach(m=>m.forEach((t,k)=>{const [x,y,z]=k.split(',').map(Number);if(z<max)list.push([x,y,z,t,k])}));
   list.sort((a,b)=>(a[1]-a[0]+a[2])-(b[1]-b[0]+b[2]));
   /* a escada de mão é vazada: não esconde o que está atrás */
   const looseAt=k=>{const i=w.prop.get(k);return i!==undefined&&b.geo.props[i].shape==='objeto'?b.geo.props[i]:null};
-  const solid=(x,y,z)=>{const t=w.get(x,y,z);return t&&t!=='ladder'&&!(t==='prop'&&looseAt(x+','+y+','+z))};
+  const solid=(x,y,z)=>{const t=z<max&&w.get(x,y,z);return t&&t!=='ladder'&&!(t==='prop'&&looseAt(x+','+y+','+z))};
   const rung=(a,c)=>{const p=P(...a),q=P(...c);g.moveTo(...p);g.lineTo(...q)};
   list.forEach(([x,y,z,t,k])=>{let col=fillOf(COL,w,t,k);
     const one=t==='prop'&&looseAt(k); if(one){if(x===one.x0&&y===one.y1&&z===one.z)loose(one);return}
@@ -205,11 +206,12 @@ const header=(back,href,title,sub)=>`<header class="hd"><a class="back" href="${
 function home(){
   const many=BUILDS.length>=3;
   const to=b=>'#'+b.id+(isDraft(b.id)?'-conferir':'-resumo'), tag=b=>isDraft(b.id)?'<span class="tag">Em conferência</span> ':'';
-  const card=b=>`<a class="card build" href="${to(b)}"><img src="${photo(b)}" alt="${b.name}"><div class="pad">${tag(b)}<b>${b.name}</b><small>${b.size} · ${b.roomsLabel}</small>${bar(buildPct(b))}<small>${buildDone(b)} de ${b.mats.length} materiais prontos</small></div></a>`;
-  const mini=b=>`<a class="card row mini" href="${to(b)}" data-name="${b.name.toLowerCase()}" data-state="${buildPct(b)===100?'pronta':'fazendo'}"><img class="thumb" src="${photo(b)}" alt=""><div class="tx">${tag(b)}<b>${b.name}</b><span>${b.size}</span>${bar(buildPct(b))}</div><i class="chev">›</i></a>`;
+  const find=b=>`data-name="${b.name.toLowerCase()}" data-state="${buildPct(b)===100?'pronta':'fazendo'}"`;
+  const card=b=>`<a class="card build" href="${to(b)}" ${find(b)}><img src="${photo(b)}" alt="${b.name}"><div class="pad">${tag(b)}<b>${b.name}</b><small>${b.size} · ${b.roomsLabel}</small>${bar(buildPct(b))}<small>${buildDone(b)} de ${b.mats.length} materiais prontos</small></div></a>`;
+  const mini=b=>`<a class="card row mini" href="${to(b)}" ${find(b)}><img class="thumb" src="${photo(b)}" alt=""><div class="tx">${tag(b)}<b>${b.name}</b><span>${b.size}</span>${bar(buildPct(b))}</div><i class="chev">›</i></a>`;
   return `<header class="hd"><button class="out" data-act="sair">Sair</button><h1>Minhas construções</h1><p>${!BUILDS.length?'Nenhuma construção guardada':BUILDS.length===1?'1 construção guardada':BUILDS.length+' construções guardadas'}</p></header><main>
   ${many?`<input id="busca" class="search" type="search" placeholder="Buscar construção…" aria-label="Buscar construção"><div class="chips">${[['todas','Todas'],['fazendo','Construindo'],['pronta','Prontas']].map(([i,t],n)=>`<button class="chip${n?'':' on'}" data-filter="${i}">${t}</button>`).join('')}</div>`:''}
-  ${BUILDS.map(many?mini:card).join('')}
+  ${BUILDS.map(many&&!WIDE.matches?mini:card).join('')}
   <a class="add" href="#nova"><span>+</span><b>Nova construção</b><small>Envie fotos ou vídeos do Pokopia</small></a>
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
   ${TRASH.length?`<a class="tile trash" href="#excluidas">Excluídas (${TRASH.length})<span>→</span></a>`:''}</main>${undoBar()}`;
@@ -350,13 +352,24 @@ function current(){
   const b=BUILDS.find(x=>x.id===id);
   return b?{b,tab:isDraft(b.id)?'conferir':tab||'resumo'}:{b:null,tab:id==='nova'||id==='excluidas'?id:'home'};
 }
+/* a tela é refeita a cada mudança: devolve o cursor e, no computador, também o foco e a rolagem dos painéis */
+function keepPlace(wide){
+  const a=document.activeElement, hash=location.hash, tops=wide?[...document.querySelectorAll('[data-keep]')].map(e=>[e.dataset.keep,e.scrollTop]):[];
+  const field=a&&(a.id==='nome'||a.id==='pedido')&&[a.id,a.selectionStart,a.selectionEnd];
+  const same=wide&&a&&app.contains(a)?[...a.attributes].filter(x=>x.name.startsWith('data-')).map(x=>`[${x.name}="${CSS.escape(x.value)}"]`).join(''):'';
+  return ()=>{
+    if(field){const f=document.getElementById(field[0]);if(f){f.focus({preventScroll:true});f.setSelectionRange(field[1],field[2])}}
+    else if(same){const f=app.querySelector(same);if(f)f.focus({preventScroll:true})}
+    if(hash===location.hash)tops.forEach(([k,y])=>{const e=document.querySelector(`[data-keep="${k}"]`);if(e)e.scrollTop=y});
+  };
+}
 function render(){
   if(!started)return;
-  const {b,tab}=current(), typing=document.activeElement&&document.activeElement.id==='nome'&&document.activeElement.selectionStart;
-  app.innerHTML=!b?({nova,excluidas}[tab]||home)():({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
-  /* a tela pode ser refeita enquanto a pessoa digita o nome */
-  const field=document.getElementById('nome'); if(field&&typeof typing==='number'){field.focus();field.setSelectionRange(typing,typing)}
-  const cv=document.getElementById('iso'); if(cv)draw3D(b,cv);
+  const {b,tab}=current(), wide=WIDE.matches, back=keepPlace(wide);
+  document.body.classList.toggle('na-mesa',!!b&&wide);
+  app.innerHTML=!b?({nova,excluidas}[tab]||home)():wide?mesa(b,tab):({resumo,materiais,plantas,passos,dentro,conferir}[tab]||resumo)(b);
+  back();
+  const cv=document.getElementById('iso'); if(b&&wide)deskDraw(b); else if(cv)draw3D(b,cv);
   if(open&&b){const old=sheet.querySelector('.panel'), top=old?old.scrollTop:0; sheet.innerHTML=sheetHTML(b); sheet.hidden=false; sheet.querySelector('.panel').scrollTop=top; if(old)sheet.classList.add('still')}
   else{sheet.hidden=true;sheet.innerHTML='';sheet.classList.remove('still')}
   document.body.style.overflow=(open&&b)?'hidden':'';
@@ -376,15 +389,16 @@ document.addEventListener('click',e=>{
   else if('plan' in d){ui.plan=d.plan;saveLocal();render()}
   else if('layer' in d){ui.layer=d.layer;saveLocal();render()}
   else if('side' in d){ui.side=d.side;saveLocal();render()}
+  else if('go' in d&&WIDE.matches)deskGo(d.go);
   else if('go' in d){open=null; if(d.go==='f')ui.plan='fachada'; else{ui.plan='camada';ui.layer=d.go} saveLocal(); const h='#'+b.id+'-plantas'; if(location.hash===h){render();showPieces()}else{toPieces=true;location.hash=h}}
   else if('zoom' in d){const x=BUILDS.find(q=>q.id===d.zoom); if(!x){zoom.hidden=true;return}
-    zoom.innerHTML=`<button class="x" data-zoom="" aria-label="Fechar imagem">✕</button><div class="scroll"><img src="${photo(x,+d.photo||0)}" alt="Imagem original ampliada"></div><p>Arraste para os lados</p>`; zoom.hidden=false}
+    zoom.innerHTML=`<button class="x" data-zoom="" aria-label="Fechar imagem">✕</button><div class="scroll"${WIDE.matches?' data-zoom=""':''}><img src="${photo(x,+d.photo||0)}" alt="Imagem original ampliada"></div><p>Arraste para os lados</p>`; zoom.hidden=false}
   else if('filter' in d){document.querySelectorAll('[data-filter]').forEach(c=>c.classList.toggle('on',c===t));filter()}
 });
 function filter(){
   const q=(document.getElementById('busca')?.value||'').toLowerCase(), f=document.querySelector('[data-filter].on')?.dataset.filter||'todas';
-  document.querySelectorAll('.mini').forEach(c=>c.hidden=!(c.dataset.name.includes(q)&&(f==='todas'||c.dataset.state===f)));
+  document.querySelectorAll('[data-name]').forEach(c=>c.hidden=!(c.dataset.name.includes(q)&&(f==='todas'||c.dataset.state===f)));
 }
 document.addEventListener('input',e=>{if(e.target.id==='busca')filter()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){open=null;renaming=false;zoom.hidden=true;render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!open&&!renaming&&zoom.hidden)deskPhoto=null;open=null;renaming=false;zoom.hidden=true;render()}});
 function startApp(){started=true;reload();render()}
