@@ -46,15 +46,15 @@ async function boot(){
       return;
     }
     const out=()=>fb.signOut(auth);
-    let allowed;
+    let allowed, admin;
     screen('Um instante','Conferindo seu acesso…');
-    try{allowed=(await fb.getDoc(fb.doc(db,'allow',user.email))).exists()}
+    try{const s=await fb.getDoc(fb.doc(db,'allow',user.email));allowed=s.exists();admin=allowed&&s.data().admin===true}
     catch(e){console.warn(e);screen('Sem conexão','Não consegui conferir seu acesso agora.','Tentar de novo',()=>location.reload());return}
     if(!allowed){screen('Sem acesso',`A conta ${user.email} não está na lista deste app.`,'Sair',out);return}
-    start(user);
+    start(user,admin);
   });
 
-  function start(user){
+  function start(user,admin){
     const base=['users',user.uid];
     const obraRef=id=>fb.doc(db,...base,'obras',id), fotoRef=(id,i)=>fb.doc(db,...base,'obras',id,'fotos',String(i));
     const marksRef=fb.doc(db,...base,'estado','progresso');
@@ -67,6 +67,7 @@ async function boot(){
     /* hora do servidor (vem no login), para um relógio adiantado não apagar antes do prazo */
     const serverNow=async()=>Math.min(Date.now(),Date.parse((await user.getIdTokenResult()).issuedAtTime)+72e5);
     window.Cloud={
+      admin, modelos:CONFIG.modelos,
       signOut:()=>fb.signOut(auth),
       saveMarks:marks=>fb.setDoc(marksRef,{marcas:marks},{merge:true}),
       saveObra:(id,data,photos)=>{
@@ -89,7 +90,7 @@ async function boot(){
         const out=[]; snap.forEach(d=>out[+d.id]=d.data().data); return out;
       },
       generate:async(kind,vars,lite,timeout)=>{
-        const templateId=CONFIG[(kind==='analisar'?'templateAnalisar':'templateAjustar')+(lite?'Lite':'')];
+        const templateId=CONFIG[(kind==='analisar'?'templateAnalisar':'templateAjustar')+(lite===true?'Lite':lite||'')];
         const res=await model.generateContent({templateId,templateVariables:vars},{timeout});
         return res.response.text();
       }

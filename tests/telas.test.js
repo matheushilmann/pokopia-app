@@ -134,6 +134,27 @@ await parte('computador', { width: 1440, height: 900 }, async t => {
   await t.ok('cabe numa janela pequena', pg.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
 });
 
+await parte('testar-ia', { width: 390, height: 844 }, async t => {
+  const { pg } = t;
+  await t.ok('conta comum não vê a página', !(await t.texto()).includes('Testar IA'));
+  await t.ir('prova'); await t.ok('nem pelo endereço', (await t.texto()).includes('Minhas construções'));
+  await pg.evaluate(() => { const d = JSON.parse(localStorage.getItem('fakedb')); d['allow/eu@exemplo.com'].admin = true; localStorage.setItem('fakedb', JSON.stringify(d)); });
+  await t.ir('home'); await pg.reload(); await pg.waitForSelector('text=Testar IA'); await pg.click('text=Testar IA'); await pg.waitForSelector('.placar');
+  await pg.evaluate(async () => {
+    const raw = baseRaw('futaba');
+    provaGap = 0; window.__boaIA = { futaba: toAI(normalize(raw), raw), outro: toParts([await provaFoto('prova/outro-jogo.jpg')])[0].contents };
+  });
+  await pg.click('[data-prova="tudo:"]'); await pg.waitForFunction(() => !prova.caso && document.querySelectorAll('.pontos').length === CASOS.length, null, { timeout: 30000 });
+  const erradas = await pg.locator('.pontos .nao').allInnerTexts();
+  await t.ok('resposta boa passa em todos os casos' + (erradas.length ? ' (' + erradas + ')' : ''), !erradas.length);
+  await t.ok('não cria construção', !Object.keys(await t.banco()).some(k => k.includes('/obras/')));
+  /* o caso do Helium: sem foto nenhuma, a IA inventa uma casa */
+  await pg.evaluate(() => { window.__boaIA = null; }); await pg.click('[data-prova="caso:vazio"]'); await pg.waitForFunction(() => !prova.caso);
+  await t.ok('IA que inventa casa sem foto é reprovada', (await t.texto('.caso')).includes('0 de 3'));
+  await pg.evaluate(() => { window.__fail = 'quota'; }); await pg.click('[data-prova="tudo:"]'); await pg.waitForSelector('.msg');
+  await t.ok('sem cota: para e avisa, sem reprovar', (await t.texto('.msg')).includes('limite gratuito'));
+});
+
 await navegador.close(); servidor.close();
 console.log(falhas ? `\n${falhas} ${falhas === 1 ? 'parte quebrou' : 'partes quebraram'}. Não publique antes de corrigir.` : '\nTodas as telas funcionando.');
 process.exit(falhas ? 1 : 0);

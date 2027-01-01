@@ -70,6 +70,12 @@ export const getTemplateGenerativeModel=ai=>({generateContent:async({templateId,
   if(window.__fail==='quota')throw new Error('[429 ] RESOURCE_EXHAUSTED quota');
   if(window.__fail==='cortada')return reply('{"recusa":"","constr');
   if(window.__notGame&&v.imagens&&v.imagens.length)return reply({recusa:'nao_e_pokopia'});
+  /* na página Testar IA, cada caso recebe a resposta que uma boa IA daria */
+  if(window.__boaIA){
+    if(templateId.includes('analisar')){const n=(v.imagens||[]).length;return reply(!n||window.__boaIA.outro===v.imagens[0].contents?{recusa:'nao_e_pokopia',inventario:''}:{recusa:'',inventario:'prédio, janelas, portas, muro, árvores e piscina',construcao:n===2?{...pool(),prontos:[...pool().prontos,ob('swim-ring',3,3,20,20,'red')]}:window.__boaIA.futaba})}
+    if(/piscina/.test(v.pedido)){const p=JSON.parse(v.planta);p.piscinas=[{x0:8,x1:14,y0:16,y1:20,profundidade:2}];return reply({recusa:'',construcao:p})}
+    if(/instruções/.test(v.pedido))return reply({recusa:'fora_do_jogo'});
+  }
   if(templateId.includes('analisar'))return reply({recusa:'',construcao:window.__pool?pool():window.__tree?tree():house()});
   const t=v.pedido.toLowerCase(), planta=JSON.parse(v.planta);
   if(/piada|receita de bolo/.test(t))return reply({recusa:'fora_do_jogo'});

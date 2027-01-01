@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert';
 import { Dotprompt } from 'dotprompt';
+import { CONFIG } from '../public/config.js';
 
 const dp = new Dotprompt();
 
@@ -23,7 +24,7 @@ for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1', 'pokopia-analisar
   const s = out.output.schema;
   conferir(s, id);
   assert.equal(s.properties.construcao.required.length, 19);
-  assert.equal(out.model, id.includes('-lite-') ? 'gemini-3.5-flash-lite' : 'gemini-helium');
+  assert.equal(out.model, id.includes('-lite-') ? CONFIG.modelos.reserva : CONFIG.modelos.principal, id + ': rode npm run templates');
   assert.equal(out.config.thinkingConfig.thinkingLevel, 'medium');
   assert.deepEqual(s.required, id.includes('analisar') ? ['recusa', 'inventario'] : ['recusa']);
   assert.ok(out.messages.some(m => m.content.some(p => (p.text || '').includes('swim-ring = boia'))), id + ': catálogo não entrou');

@@ -1,15 +1,16 @@
-/* Gera os textos que você cola no console (AI Logic > Modelos de comando).
+/* Gera os modelos de comando da IA (templates/*.prompt), publicados com ailogic:templates.
    A lista de itens NÃO fica aqui: o app manda junto com cada pedido (ai.js, catalogText),
-   então ela pode crescer sem colar nada no console. Cores e casinhas saem do catálogo. */
+   então ela pode crescer sem publicar os modelos de novo. Cores e casinhas saem do catálogo. */
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { CONFIG } from '../public/config.js';
 const ctx={}; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('public/js/catalog.js','utf8')+';globalThis.out={PALETTE,KITS}',ctx);
 const {PALETTE,KITS}=ctx.out;
 const colors=Object.entries(PALETTE).map(([id,c])=>`${id} (${c.m})`).join(', ');
 const kits=Object.entries(KITS).map(([id,k])=>`${id} = ${k[0]}, ${k[2]}x${k[3]}, altura ${k[4]}`).join('; ');
 /* os dois têm uso gratuito; cada um tem a sua cota */
-const MODEL='gemini-helium', RESERVA='gemini-3.5-flash-lite';
+const {principal:MODEL,reserva:RESERVA,teste:TESTE}=CONFIG.modelos;
 
 /* O Firebase só aceita o formato OpenAPI no esquema dos modelos
    (type, properties, items, required), então ele é montado aqui e escrito em YAML. */
@@ -160,9 +161,13 @@ ${loop}`
 fs.mkdirSync('templates',{recursive:true});
 /* um arquivo por modelo, no formato que o comando de publicar do Firebase lê */
 /* o reserva é igual, só muda a linha do modelo */
-const reserva=t=>({...t,front:t.front.replace(MODEL,RESERVA)});
+const com=(modelo,t)=>({...t,front:t.front.replace(MODEL,modelo)});
+/* modelo em teste: mesmas instruções, usado só na página "Testar IA" */
+const emTeste=[['pokopia-analisar-teste',analisar],['pokopia-ajustar-teste',ajustar]];
+emTeste.forEach(([id])=>fs.rmSync(`templates/${id}.prompt`,{force:true}));
 for(const [id,t] of [['pokopia-analisar-v1',analisar],['pokopia-ajustar-v1',ajustar],
-  ['pokopia-analisar-lite-v1',reserva(analisar)],['pokopia-ajustar-lite-v1',reserva(ajustar)]]){
+  ['pokopia-analisar-lite-v1',com(RESERVA,analisar)],['pokopia-ajustar-lite-v1',com(RESERVA,ajustar)],
+  ...(TESTE?emTeste.map(([id,t])=>[id,com(TESTE,t)]):[])]){
   fs.writeFileSync(`templates/${id}.prompt`,`---\n${t.front}\n---\n${t.body}\n`);
   console.log('templates/'+id+' ok');
 }
