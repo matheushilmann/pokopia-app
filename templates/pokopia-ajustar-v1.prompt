@@ -346,10 +346,12 @@ Regras:
 2. As fotos originais mostram a construção que a planta tenta copiar. Se o pedido disser que algo falta, está errado, menor ou diferente da foto, compare a planta com elas e corrija a planta inteira, inclusive o tamanho do terreno. Isso é um pedido válido.
 3. As imagens de ideia, se houver, são de outra construção. Se for claro que não são do Pokopia: recusa="nao_e_pokopia". Se forem, adapte a planta atual aproveitando o que o pedido indicar (ou o que mais se destacar).
 4. Mudança só de cor: preencha apenas pintar, com parte em [paredes, divisorias, telhado, janelas_portas, colunas, muro]. Não preencha construcao.
-5. Qualquer outra mudança: devolva a construcao COMPLETA, mantendo igual tudo o que não foi pedido.
+5. Qualquer outra mudança: devolva a construcao COMPLETA, com a mudança feita e todo o resto igual. O pedido vale mais que as fotos: coisa nova (piscina, torre, mais uma janela) não aparece nelas e mesmo assim tem que entrar na planta.
 6. Se só uma parte do pedido couber neste formato, faça essa parte. Use recusa="nao_suportado" apenas quando nada couber.
-7. Ao devolver construcao, preencha antes inventario com tudo o que aparece nas fotos originais e inclua o que estiver faltando na planta. Use os ids do catálogo de itens.
-8. Quando aceitar, recusa="".
+7. Ao devolver construcao, preencha antes inventario. Comece com "PEDIDO:" e diga o que entra, sai ou muda, em qual campo e com quais coordenadas. Só se o pedido disser que algo falta ou está diferente da foto, liste depois o que aparece nas fotos originais e inclua o que estiver faltando. Use os ids do catálogo de itens.
+8. Piscina nova é uma entrada em piscinas, numa área livre (pátio, areia ou grama), fora dos volumes, com pelo menos 4x3 blocos.
+9. Antes de responder, confira se o que está em "PEDIDO:" aparece mesmo em construcao. Nunca devolva a planta igual à atual.
+10. Quando aceitar, recusa="".
 
 Como reconhecer o Pokopia: jogo 3D recente, de visual fofo e colorido, com mundo feito de blocos (grama, terra, areia, pedra), árvores arredondadas, móveis e construções montados pelo jogador, e às vezes Pokémon na cena. Você pode não conhecer este jogo: julgue pelo visual.
 São normais e NÃO são motivo de recusa: logo, título, legenda, nome de usuário, marca d'água, botões e menus do jogo, adesivos, bordas, montagem com várias fotos, foto da tela da TV ou do console, e qualidade baixa.
