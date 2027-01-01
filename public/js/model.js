@@ -14,19 +14,29 @@ const slug=(v,dash)=>String(v??'').toLowerCase().replace(dash?/[^a-z0-9-]/g:/[^a
 
 function rect(o,w,d){const x=span([o.x0,o.x1],w-1),y=span([o.y0,o.y1],d-1);return x&&y?{x0:x[0],x1:x[1],y0:y[0],y1:y[1]}:null}
 
+const MAXZ=24, SHAPES=['cupula','caixa','arvore'], SIDES=['direita','esquerda','fundos','frente'];
 function cleanGeo(g){
   const w=int(g.w,4,64,30), d=int(g.d,4,64,30), gr=g.ground||{};
   const box=o=>{const r=rect(o||{},w,d);return r};
   return {w,d,
-    walls:list(g.walls,40).map(o=>{const r=box(o),h=int(o&&o.h,1,16);return r&&h?{...r,h,color:colorId(o.color)}:null}).filter(Boolean),
+    walls:list(g.walls,40).map(o=>{const r=box(o),h=int(o&&o.h,1,MAXZ);return r&&h?{...r,z:int(o.z,0,MAXZ,0),h,color:colorId(o.color)}:null}).filter(Boolean),
     /* paredes internas (divisórias): sempre uma linha reta */
-    inner:list(g.inner,40).map(o=>{const r=box(o),h=int(o&&o.h,1,16);return r&&h&&(r.x0===r.x1||r.y0===r.y1)?{...r,h,color:colorId(o.color)}:null}).filter(Boolean),
-    skip:list(g.skip,40).map(s=>{const x=span(s&&s.x,63),y=span(s&&s.y,63),z=span(s&&s.z,18);return x&&y&&z?{x,y,z}:null}).filter(Boolean),
-    roofs:list(g.roofs,40).map(o=>{const r=box(o),z=int(o&&o.z,0,17);return r&&z!==null?{...r,z}:null}).filter(Boolean),
-    eaves:list(g.eaves,40).map(e=>{const x=span(e&&e.x,w-1),y=span(e&&e.y,d-1),z=int(e&&e.z,0,17);return x&&y&&z!==null?{x,y,z}:null}).filter(Boolean),
-    pillars:list(g.pillars,80).filter(p=>Array.isArray(p)&&int(p[0],0,w-1)!==null&&int(p[1],0,d-1)!==null).map(p=>[p[0],p[1]]),
+    inner:list(g.inner,40).map(o=>{const r=box(o),h=int(o&&o.h,1,MAXZ);return r&&h&&(r.x0===r.x1||r.y0===r.y1)?{...r,z:int(o.z,0,MAXZ,0),h,color:colorId(o.color)}:null}).filter(Boolean),
+    skip:list(g.skip,40).map(s=>{const x=span(s&&s.x,63),y=span(s&&s.y,63),z=span(s&&s.z,MAXZ);return x&&y&&z?{x,y,z}:null}).filter(Boolean),
+    roofs:list(g.roofs,40).map(o=>{const r=box(o),z=int(o&&o.z,0,MAXZ);return r&&z!==null?{...r,z}:null}).filter(Boolean),
+    /* plataformas: um piso de 1 bloco em qualquer camada */
+    decks:list(g.decks,40).map(o=>{const r=box(o),z=int(o&&o.z,0,MAXZ);return r&&z!==null?{...r,z}:null}).filter(Boolean),
+    eaves:list(g.eaves,40).map(e=>{const x=span(e&&e.x,w-1),y=span(e&&e.y,d-1),z=int(e&&e.z,0,MAXZ);return x&&y&&z!==null?{x,y,z}:null}).filter(Boolean),
+    pillars:list(g.pillars,80).filter(p=>Array.isArray(p)&&int(p[0],0,w-1)!==null&&int(p[1],0,d-1)!==null).map(p=>[p[0],p[1],int(p[2],0,MAXZ,0),int(p[3],1,MAXZ,int(g.pillarH,1,16,3))]),
     pillarH:int(g.pillarH,1,16,3),
-    open:list(g.open,500).map(o=>{if(!Array.isArray(o)||(o[0]!=='w'&&o[0]!=='d'))return null;const x=span(o[1],w-1),y=span(o[2],d-1),z=span(o[3],17);return x&&y&&z?[o[0],x,y,z]:null}).filter(Boolean),
+    open:list(g.open,500).map(o=>{if(!Array.isArray(o)||(o[0]!=='w'&&o[0]!=='d'))return null;const x=span(o[1],w-1),y=span(o[2],d-1),z=span(o[3],MAXZ);return x&&y&&z?[o[0],x,y,z]:null}).filter(Boolean),
+    /* escadas: 'mao' sobe reta; 'degraus' avança um bloco a cada subida, para o lado "dir" */
+    stairs:list(g.stairs,30).map(o=>{const r=box(o),z=span([o&&o.z0,o&&o.z1],MAXZ);return r&&z?{...r,z0:z[0],z1:z[1],kind:o.kind==='degraus'?'degraus':'mao',dir:SIDES.includes(o.dir)?o.dir:'fundos'}:null}).filter(Boolean),
+    /* objetos prontos: casinhas de kit, árvores no alto e outras peças inteiras */
+    props:list(g.props,30).map(o=>{const r=box(o),h=int(o&&o.h,1,MAXZ);if(!r||!h)return null;
+      const kit=own(KITS,o.item)?KITS[o.item]:null;
+      return {...r,z:int(o.z,0,MAXZ,0),h,item:slug(o.item)||'objeto',kit:kit?o.item:null,name:kit?kit[0]:txt(o.name,60)||'Objeto pronto',
+        shape:SHAPES.includes(o.shape)?o.shape:kit?kit[5]:'caixa',color:colorId(o.color,kit?kit[6]:o.shape==='arvore'?'green':'white')}}).filter(Boolean),
     ground:{
       areas:list(gr.areas,80).map(a=>{if(!Array.isArray(a)||!['sand','stone','floor','water'].includes(a[0]))return null;const x=span([a[1],a[2]],w-1),y=span([a[3],a[4]],d-1);return x&&y?[a[0],...x,...y]:null}).filter(Boolean),
       lowwalls:list(gr.lowwalls,20).map(l=>{const y=int(l&&l.y,0,d-1),s=list(l&&l.segments,20).map(v=>span(v,w-1)).filter(Boolean);return y!==null&&s.length?{y,segments:s,h:int(l.h,1,4,1),color:colorId(l.color,'white')}:null}).filter(Boolean),
@@ -40,16 +50,38 @@ function cleanGeo(g){
 const cache=new WeakMap();
 function world(b){
   if(cache.has(b))return cache.get(b);
-  const g=b.geo, v=new Map(), tint=new Map(), K=(x,y,z)=>x+','+y+','+z;
+  const g=b.geo, v=new Map(), tint=new Map(), prop=new Map(), K=(x,y,z)=>x+','+y+','+z;
   const set=(x,y,z,t,c)=>{const k=K(x,y,z);v.set(k,t);c?tint.set(k,c):tint.delete(k)};
   const skipped=(x,y,z)=>g.skip.some(s=>x>=s.x[0]&&x<=s.x[1]&&y>=s.y[0]&&y<=s.y[1]&&z>=s.z[0]&&z<=s.z[1]);
   g.walls.forEach(w=>{for(let x=w.x0;x<=w.x1;x++)for(let y=w.y0;y<=w.y1;y++)
-    if(x===w.x0||x===w.x1||y===w.y0||y===w.y1)for(let z=0;z<w.h;z++)if(!skipped(x,y,z))set(x,y,z,'wall',w.color||b.look.wall)});
-  g.inner.forEach(w=>{for(let x=w.x0;x<=w.x1;x++)for(let y=w.y0;y<=w.y1;y++)for(let z=0;z<w.h;z++)
+    if(x===w.x0||x===w.x1||y===w.y0||y===w.y1)for(let z=w.z;z<w.z+w.h;z++)if(!skipped(x,y,z))set(x,y,z,'wall',w.color||b.look.wall)});
+  g.inner.forEach(w=>{for(let x=w.x0;x<=w.x1;x++)for(let y=w.y0;y<=w.y1;y++)for(let z=w.z;z<w.z+w.h;z++)
     if(!v.has(K(x,y,z)))set(x,y,z,'inner',w.color||b.look.inner)});
   g.roofs.forEach(r=>[0,1].forEach(k=>{for(let x=r.x0+k;x<=r.x1-k;x++)for(let y=r.y0+k;y<=r.y1-k;y++)set(x,y,r.z+k,'roof')}));
   g.eaves.forEach(e=>{for(let x=e.x[0];x<=e.x[1];x++)for(let y=e.y[0];y<=e.y[1];y++)set(x,y,e.z,'roof')});
-  g.pillars.forEach(([x,y])=>{for(let z=0;z<g.pillarH;z++)set(x,y,z,'pil')});
+  const free=(x,y,z,t,c)=>{if(v.has(K(x,y,z)))return false;set(x,y,z,t,c);return true};
+  g.decks.forEach(r=>{for(let x=r.x0;x<=r.x1;x++)for(let y=r.y0;y<=r.y1;y++)free(x,y,r.z,'deck')});
+  g.pillars.forEach(([x,y,z0,h])=>{for(let z=z0;z<z0+h;z++)free(x,y,z,'pil')});
+  g.stairs.forEach(s=>{
+    const alongX=s.dir==='direita'||s.dir==='esquerda', back=s.dir==='esquerda'||s.dir==='fundos';
+    const a=alongX?s.x0:s.y0, e=alongX?s.x1:s.y1, n=e-a;
+    for(let x=s.x0;x<=s.x1;x++)for(let y=s.y0;y<=s.y1;y++){
+      if(s.kind==='mao'){for(let z=s.z0;z<=s.z1;z++)if(v.get(K(x,y,z))!=='wall')set(x,y,z,'ladder');continue}
+      const i=back?e-(alongX?x:y):(alongX?x:y)-a, z=n?s.z0+Math.round(i*(s.z1-s.z0)/n):s.z0;
+      if(v.get(K(x,y,z))!=='wall')set(x,y,z,'stair');
+    }
+  });
+  g.props.forEach((p,i)=>{
+    const cx=(p.x0+p.x1)/2, cy=(p.y0+p.y1)/2, rx=(p.x1-p.x0+1)/2, ry=(p.y1-p.y0+1)/2, trunk=p.shape==='arvore'?Math.floor(p.h/3):0;
+    for(let k=0;k<p.h;k++){
+      const canopy=p.h-trunk, u=p.shape==='arvore'?(k-trunk+.5)/canopy*2-1:k/p.h, r=Math.sqrt(Math.max(0,1-u*u))+.12;
+      for(let x=p.x0;x<=p.x1;x++)for(let y=p.y0;y<=p.y1;y++){
+        const dx=(x-cx)/rx, dy=(y-cy)/ry, small=rx<=1&&ry<=1;
+        const inside=k<trunk?Math.abs(x-cx)<=.5&&Math.abs(y-cy)<=.5:p.shape==='caixa'||small||Math.hypot(dx,dy)<=r;
+        if(inside&&free(x,y,p.z+k,'prop',k<trunk?'brown':p.color))prop.set(K(x,y,p.z+k),i);
+      }
+    }
+  });
   g.open.forEach(([t,xr,yr,zr])=>{for(let x=xr[0];x<=xr[1];x++)for(let y=yr[0];y<=yr[1];y++)for(let z=zr[0];z<=zr[1];z++)set(x,y,z,t==='w'?'win':'door')});
   const gr=g.ground, ground=new Map();
   gr.areas.forEach(([t,a,c,d,e])=>{for(let x=a;x<=c;x++)for(let y=d;y<=e;y++)ground.set(x+','+y,t)});
@@ -59,7 +91,7 @@ function world(b){
   gr.trees.forEach(([a,c,d,e])=>{for(let x=a;x<=c;x++)for(let y=d;y<=e;y++)for(let z=0;z<2;z++)out.set(K(x,y,z),'tree')});
   const height=m=>{let h=0;m.forEach((_,k)=>{h=Math.max(h,+k.split(',')[2]+1)});return h};
   const floors=Math.max(1,height(v));
-  const res={v,tint,ground,out,floors,top:Math.max(floors,height(out)),
+  const res={v,tint,prop,ground,out,floors,top:Math.max(floors,height(out)),
     get:(x,y,z)=>v.get(K(x,y,z))||out.get(K(x,y,z))};
   cache.set(b,res); return res;
 }
@@ -89,6 +121,9 @@ function usage(b){
     if(t==='wall'||t==='inner')add('plaster:'+(w.tint.get(key)||L.wall));
     else if(t==='win')add('window:'+L.trim);
     else if(t==='door')add('door:'+L.trim,.5);
+    else if(t==='deck')add('woodf:');
+    else if(t==='ladder')add('ladder:');
+    else if(t==='stair')add('steps:');
     else if(t==='pil')add('pillar:'+L.pillar);
     else if(t==='roof')add((isRoof(x-1,y)&&isRoof(x+1,y)&&isRoof(x,y-1)&&isRoof(x,y+1)?'flat:':'sloped:')+L.roof);
   });
@@ -100,7 +135,7 @@ const withSlack=(q,block)=>Math.ceil((block==='door'?q:q*1.05)/BLOCKS[block].yie
 const plasterUse=(b,c)=>{const n=plasterCounts(b,c);return [n.wall&&'Paredes',n.inner&&'divisórias',n.low&&'muro'].filter(Boolean).join(', ')};
 /* sem lista pronta, as quantidades saem do próprio desenho (com 5% de folga) */
 function deriveMats(b){
-  const USE={window:'Janelas',door:'Portas',pillar:'Colunas',flat:'Topo dos telhados',sloped:'Bordas do telhado',fence:'Cercas',stonef:'Calçada',woodf:'Piso de dentro'};
+  const USE={window:'Janelas',door:'Portas',pillar:'Colunas',flat:'Topo dos telhados',sloped:'Bordas do telhado',fence:'Cercas',stonef:'Calçada',woodf:b.geo.decks.length?'Plataformas e piso de dentro':'Piso de dentro',ladder:'Escadas de mão',steps:'Escadas de degraus'};
   return Object.entries(usage(b)).map(([key,q])=>{
     const [block,paint]=key.split(':'), k=BLOCKS[block];
     return makeMat({id:paint&&k.colorName?block+'-'+paint:block,block,paint:paint||null,make:withSlack(q,block),
@@ -120,13 +155,18 @@ function nextMats(oldMats,prev,next){
     const paint=paintOf(m), was=before[m.block+':'+(m.paint||'')]||0, is=after[m.block+':'+(paint||'')]||0;
     out.push({...m,paint,make:is>was&&is>m.make?withSlack(is,m.block):m.make});
   });
+  /* bloco que não existia na lista e passou a ser usado */
+  Object.keys(after).forEach(key=>{
+    const [block,paint]=key.split(':');
+    if(block!=='plaster'&&!before[key]&&!oldMats.some(m=>m.block===block))out.push({id:block,block,paint:paint||null,make:withSlack(after[key],block),use:'Parte nova da construção'});
+  });
   return out;
 }
 function autoFacades(g){
   return g.walls.flatMap((w,i)=>[
     ['f','frente','x',w.y1,w.x0,w.x1],['t','fundos','x',w.y0,w.x0,w.x1],
     ['e','lado esquerdo','y',w.x0,w.y0,w.y1],['d','lado direito','y',w.x1,w.y0,w.y1]
-  ].map(([s,n,axis,at,from,to])=>({id:'v'+i+s,name:g.walls.length>1?`Volume ${i+1} · ${n}`:n[0].toUpperCase()+n.slice(1),axis,at,from,to,h:w.h,minz:0,photo:0})));
+  ].map(([s,n,axis,at,from,to])=>({id:'v'+i+s,name:g.walls.length>1?`Volume ${i+1} · ${n}`:n[0].toUpperCase()+n.slice(1),axis,at,from,to,h:w.z+w.h,minz:w.z,photo:0})));
 }
 function autoSteps(b){
   const g=b.geo, f=world(b).floors, s=[
@@ -134,9 +174,11 @@ function autoSteps(b){
     ['Limpar o terreno',`Limpe e nivele ${g.w} × ${g.d} blocos.`,null],
     ['Marcar o contorno','Desenhe as paredes no chão pela camada 1, deixando os vãos de portas e janelas.','1'],
     ['Subir as paredes','Uma camada de cada vez, conferindo nas plantas.',f>1?'2':'1']];
+  if(g.decks.length||g.stairs.length)s.push(['Plataformas e escadas','Levante as colunas, faça o piso de cada plataforma e só depois encaixe as escadas. Confira a camada de cada uma nas plantas.',String(Math.min(f,(g.decks[0]?g.decks[0].z:0)+1))]);
   if(g.roofs.length)s.push(['Telhados','Bordas inclinadas e topo com telha plana. Ajuste os cantos no jogo.','t']);
   s.push(['Janelas e portas','Confira cada parede em Fachadas.','f'],['Área externa','Piso, muros, cercas e árvores.','g']);
-  if(b.rooms.length)s.push(['Parte de dentro','Coloque os móveis de cada cômodo pela lista.','d']);
+  if(g.props.length)s.push(['Casinhas e objetos prontos','Coloque cada peça onde o número dela aparece na planta. As casinhas são kits da loja do PC.','d']);
+  if(b.roomsOwn.length)s.push(['Parte de dentro','Coloque os móveis de cada cômodo pela lista.','d']);
   return s;
 }
 
@@ -149,7 +191,7 @@ function normalize(r){
   const id=slug(r&&r.id);
   if(!id||id==='home'||id==='nova'||!r.geo)return null;
   const geo=cleanGeo(r.geo);
-  if(!geo.walls.length)return null;
+  if(!['walls','roofs','decks','props'].some(k=>geo[k].length))return null;
   const L=r.look||{}, src=r.source;
   const b={id,geo,name:txt(r.name,80)||'Construção sem nome',
     size:txt(r.size,60)||`Terreno ${geo.w}×${geo.d}`,roomsLabel:txt(r.roomsLabel,40),
@@ -167,7 +209,14 @@ function normalize(r){
     if(own(ITEMS,item)){const [name,icon,recipe]=ITEMS[item];return [icon,txt(label,80)||name,qty,recipe,key]}
     return ['unknown',txt(label,80)||txt(item,80)||'Item sem nome',qty,'unknown',key];
   }).filter(Boolean)]:null).filter(Boolean);
-  b.roomsLabel=b.roomsLabel||`${b.rooms.length} ${b.rooms.length===1?'cômodo':'cômodos'}`;
+  b.roomsOwn=b.rooms;
+  if(geo.props.length){
+    const all=new Map();
+    geo.props.forEach(p=>{const k=p.kit||p.item+p.name;all.set(k,{p,q:(all.get(k)||{q:0}).q+1})});
+    b.rooms=[...b.rooms,['Casinhas e objetos prontos',[...all.values()].map(({p,q})=>
+      [p.kit?'coop':p.shape==='arvore'?'plant':'unknown',p.name,q,p.kit?KITS[p.kit][1]:p.shape==='arvore'?null:'unknown',itemKey('prontos',p.item,q),!!p.kit])]];
+  }
+  b.roomsLabel=b.roomsLabel||`${b.roomsOwn.length} ${b.roomsOwn.length===1?'cômodo':'cômodos'}`;
   const ids=new Set();
   const mats=list(r.mats,60).map(m=>{
     const mid=slug(m&&m.id,true), make=int(m&&m.make,1,99999);
@@ -180,11 +229,11 @@ function normalize(r){
   const facades=list(r.facades,30).map((f,i)=>{
     if(!f||(f.axis!=='x'&&f.axis!=='y'))return null;
     const across=f.axis==='x'?geo.d:geo.w, along=f.axis==='x'?geo.w:geo.d;
-    const at=int(f.at,0,across-1), s=span([f.from,f.to],along-1), h=int(f.h,1,18);
+    const at=int(f.at,0,across-1), s=span([f.from,f.to],along-1), h=int(f.h,1,MAXZ*2);
     return at!==null&&s&&h?{id:slug(f.id)||'f'+i,name:txt(f.name,90)||'Fachada '+(i+1),axis:f.axis,at,from:s[0],to:s[1],h,minz:int(f.minz,0,h-1,0),photo:int(f.photo,0,7,0)}:null;
   }).filter(Boolean);
   b.facades=facades.length?facades:autoFacades(geo);
-  const steps=list(r.steps,30).map(s=>Array.isArray(s)&&txt(s[0])?[txt(s[0],90),txt(s[1],400),typeof s[2]==='string'&&/^(g|t|f|d|[1-9]|1[0-8])$/.test(s[2])?s[2]:null]:null).filter(Boolean);
+  const steps=list(r.steps,30).map(s=>Array.isArray(s)&&txt(s[0])?[txt(s[0],90),txt(s[1],400),typeof s[2]==='string'&&/^(g|t|f|d|[1-9]|[1-4]\d)$/.test(s[2])?s[2]:null]:null).filter(Boolean);
   b.steps=steps.length?steps:autoSteps(b);
   return b;
 }

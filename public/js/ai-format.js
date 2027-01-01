@@ -13,11 +13,14 @@ function toAI(build,raw){
   return {
     nome:raw.name, terreno:{largura:g.w,profundidade:g.d},
     cores:{paredes:L.wall,divisorias:L.inner,telhado:L.roof,janelas_portas:L.trim,colunas:L.pillar},
-    volumes:arr(g.walls).map(o=>({...rectOf(o),altura:o.h})),
-    divisorias:arr(g.inner).map(o=>({...rectOf(o),altura:o.h})),
+    volumes:arr(g.walls).map(o=>({...rectOf(o),base:o.z||0,altura:o.h,cor:o.color||''})),
+    plataformas:arr(g.decks).map(o=>({...rectOf(o),camada:o.z})),
+    divisorias:arr(g.inner).map(o=>({...rectOf(o),base:o.z||0,altura:o.h})),
     telhados:arr(g.roofs).map(o=>({...rectOf(o),camada:o.z})),
     beirais:arr(g.eaves).map(e=>({x0:e.x[0],x1:e.x[1],y0:e.y[0],y1:e.y[1],camada:e.z})),
-    colunas:arr(g.pillars).map(([x,y])=>({x,y})), altura_colunas:g.pillarH||3,
+    colunas:arr(g.pillars).map(([x,y,z,h])=>({x,y,base:z||0,altura:h||g.pillarH||3})),
+    escadas:arr(g.stairs).map(o=>({tipo:o.kind,...rectOf(o),z0:o.z0,z1:o.z1,sobe_para:o.dir||''})),
+    prontos:arr(g.props).map(o=>({item:o.item,nome:o.name||'',formato:o.shape||'',cor:o.color||'',...rectOf(o),base:o.z||0,altura:o.h})),
     aberturas:arr(g.open).map(([t,x,y,z])=>({tipo:t==='w'?'janela':'porta',x0:x[0],x1:x[1],y0:y[0],y1:y[1],z0:z[0],z1:z[1]})),
     pisos:arr(gr.areas).map(([t,x0,x1,y0,y1])=>({tipo:FLOOR[t],x0,x1,y0,y1})),
     muros:arr(gr.lowwalls).flatMap(l=>l.segments.map(([x0,x1])=>({y:l.y,x0,x1,altura:l.h,cor:l.color}))),
@@ -32,11 +35,14 @@ function fromAI(c){
     name:c.nome,
     look:{wall:C.paredes,inner:C.divisorias||C.paredes,roof:C.telhado,trim:C.janelas_portas,pillar:C.colunas},
     geo:{w:T.largura,d:T.profundidade,
-      walls:arr(c.volumes).map(o=>({...rectOf(o),h:o.altura})),
-      inner:arr(c.divisorias).map(o=>({...rectOf(o),h:o.altura})),
+      walls:arr(c.volumes).map(o=>({...rectOf(o),z:o.base,h:o.altura,...(o.cor?{color:o.cor}:{})})),
+      decks:arr(c.plataformas).map(o=>({...rectOf(o),z:o.camada})),
+      inner:arr(c.divisorias).map(o=>({...rectOf(o),z:o.base,h:o.altura})),
       roofs:arr(c.telhados).map(o=>({...rectOf(o),z:o.camada})),
       eaves:arr(c.beirais).map(o=>({x:[o.x0,o.x1],y:[o.y0,o.y1],z:o.camada})),
-      pillars:arr(c.colunas).map(p=>[p.x,p.y]), pillarH:c.altura_colunas||3,
+      pillars:arr(c.colunas).map(p=>[p.x,p.y,p.base||0,p.altura||c.altura_colunas||3]),
+      stairs:arr(c.escadas).map(o=>({...rectOf(o),z0:o.z0,z1:o.z1,kind:o.tipo,dir:o.sobe_para})),
+      props:arr(c.prontos).map(o=>({...rectOf(o),z:o.base,h:o.altura,item:o.item,name:o.nome,shape:o.formato,color:o.cor})),
       open:arr(c.aberturas).map(o=>[o.tipo==='janela'?'w':'d',[o.x0,o.x1],[o.y0,o.y1],[o.z0,o.z1]]),
       ground:{
         areas:arr(c.pisos).map(p=>[FLOOR_BACK[p.tipo],p.x0,p.x1,p.y0,p.y1]),
@@ -62,8 +68,7 @@ function mergeAnswer(build,raw,answer){
     if(!shell){next.geo=made.geo;delete next.facades;delete next.steps;delete next.tip}
     else{
       const g=next.geo;
-      [['divisorias','inner'],['telhados','roofs'],['beirais','eaves'],['colunas','pillars'],['aberturas','open']].forEach(([k,f])=>{if(!same(before[k],after[k]))g[f]=made.geo[f]});
-      if(before.altura_colunas!==after.altura_colunas)g.pillarH=made.geo.pillarH;
+      [['divisorias','inner'],['telhados','roofs'],['beirais','eaves'],['colunas','pillars'],['aberturas','open'],['plataformas','decks'],['escadas','stairs'],['prontos','props']].forEach(([k,f])=>{if(!same(before[k],after[k]))g[f]=made.geo[f]});
       g.ground=Object.assign({},g.ground);
       [['pisos','areas'],['muros','lowwalls'],['cercas','fences'],['arvores','trees']].forEach(([k,f])=>{if(!same(before[k],after[k]))g.ground[f]=made.geo.ground[f]});
     }
@@ -90,15 +95,19 @@ function describeChanges(prev,next){
   });
   const low=x=>x.geo.ground.lowwalls.map(l=>l.color)[0];
   if(low(prev)!==low(next)&&low(next))out.push(`Muro: ${PALETTE[low(next)].m}`);
-  if(!same(prev.geo.walls.map(rectOf).concat(prev.geo.walls.map(w=>w.h)),next.geo.walls.map(rectOf).concat(next.geo.walls.map(w=>w.h))))out.push('Volumes refeitos');
-  if(!same(prev.geo.inner.map(w=>[w.x0,w.x1,w.y0,w.y1,w.h]),next.geo.inner.map(w=>[w.x0,w.x1,w.y0,w.y1,w.h])))out.push('Divisórias mudaram');
+  if(!same(prev.geo.walls.map(w=>[rectOf(w),w.z,w.h]),next.geo.walls.map(w=>[rectOf(w),w.z,w.h])))out.push('Volumes refeitos');
+  else if(a.wall===b.wall&&!same(prev.geo.walls.map(w=>w.color),next.geo.walls.map(w=>w.color)))out.push('Cor de um volume mudou');
+  if(!same(prev.geo.inner.map(w=>[rectOf(w),w.z,w.h]),next.geo.inner.map(w=>[rectOf(w),w.z,w.h])))out.push('Divisórias mudaram');
   if(count(prev,'win')!==count(next,'win'))out.push(`Janelas: ${count(prev,'win')} → ${count(next,'win')} blocos`);
   else if(count(prev,'door')!==count(next,'door'))out.push(`Portas: ${count(prev,'door')/2} → ${count(next,'door')/2}`);
   else if(!same(prev.geo.open,next.geo.open))out.push('Janelas ou portas mudaram de lugar');
   if(!same(prev.geo.roofs,next.geo.roofs)||!same(prev.geo.eaves,next.geo.eaves))out.push('Telhado redesenhado');
   if(!same(prev.geo.pillars,next.geo.pillars))out.push('Colunas mudaram');
+  if(!same(prev.geo.decks,next.geo.decks))out.push('Plataformas mudaram');
+  if(!same(prev.geo.stairs,next.geo.stairs))out.push('Escadas mudaram');
+  if(!same(prev.geo.props,next.geo.props))out.push('Casinhas ou objetos prontos mudaram');
   const ground=x=>[x.geo.ground.areas,x.geo.ground.fences,x.geo.ground.trees,x.geo.ground.lowwalls.map(l=>[l.y,l.segments,l.h])];
   if(!same(ground(prev),ground(next)))out.push('Área externa mudou');
-  if(!same(prev.rooms,next.rooms))out.push('Móveis mudaram');
+  if(!same(prev.roomsOwn,next.roomsOwn))out.push('Móveis mudaram');
   return out;
 }

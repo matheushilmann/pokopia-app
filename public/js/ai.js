@@ -5,7 +5,7 @@
 const REFUSAL={
   nao_e_pokopia:'Não reconheci uma construção do Pokopia. Anexe fotos ou vídeos feitos no jogo.',
   fora_do_jogo:'Só ajusto construções do Pokopia. Peça uma mudança nela, como cor, janela ou telhado.',
-  nao_suportado:'Essa mudança eu ainda não sei desenhar. Tente pedir de outro jeito.',
+  nao_suportado:'Essa mudança eu ainda não sei desenhar. Tente dizer o que mudar e onde, por exemplo: plataforma mais alta à esquerda.',
   nochange:'A construção já está assim.',
   limite:'O limite gratuito da IA acabou por agora. Tente de novo mais tarde.',
   ocupado:'A IA está sobrecarregada agora. Tente de novo em alguns minutos.',
@@ -59,7 +59,7 @@ const AI={
   },
   /* pedido escrito e/ou imagens de outra construção usada como ideia */
   async adjust(build,raw,text,images=[],opts){
-    const r=await ask('ajustar',{pedido:text.replace(/[<>{}]/g,' ').slice(0,160),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),imagens:toParts(images)},opts), lite=r.lite;
+    const r=await ask('ajustar',{pedido:text.replace(/[<>{}]/g,' ').slice(0,400),planta:JSON.stringify(toAI(build,raw)).replace(/</g,'\\u003c'),originais:toParts(opts&&opts.originals||[]),imagens:toParts(images)},opts), lite=r.lite;
     if(r.error)return {ok:false,reason:r.error,code:r.code};
     const no=refused(r.answer); if(no)return {ok:false,reason:no,lite};
     const next=mergeAnswer(build,raw,r.answer), built=normalize({...next,mats:[]});

@@ -110,10 +110,11 @@ function nova(){
 }
 function planCard(b){
   const layers=layersOf(b), layer=layers.some(l=>l[0]===ui.layer)?ui.layer:'1';
-  const {svg,counts}=planSVG(b,layer), col=colors(b);
-  const keys=Object.keys(counts).filter(k=>k!=='tree'), sw=k=>{const [t,c]=k.split(':');return c?PALETTE[c].fill:col[t]};
-  return `<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
-  <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${keys.length?`<ul class="legend">${keys.map(k=>`<li><i style="background:${sw(k)}"></i>${counts[k]} ${legendName(b,k)}</li>`).join('')}</ul>`:''}</div>`;
+  if(ui.plan==='fachada')return planModes()+viewCard(b);
+  if(ui.plan==='3d')return planModes()+card3D();
+  const {svg,counts}=planSVG(b,layer);
+  return planModes()+`<div class="layers">${layers.map(([l,t])=>`<button class="layer${layer===l?' on':''}" data-layer="${l}">${t}</button>`).join('')}</div>
+  <div class="card plan"><h2>${layerName(layer)}</h2>${svg}${legend(b,counts)}</div>`;
 }
 /* a planta (ou o último ajuste) veio do modelo reserva */
 function liteNotice(b){
@@ -133,12 +134,13 @@ function conferir(b){
     <div><span>Terreno</span><b>${b.geo.w} × ${b.geo.d}</b></div>
     <div><span>Blocos de janela</span><b>${count(b,'win')}</b></div>
     <div><span>Portas</span><b>${count(b,'door')/2}</b></div>
+    ${b.geo.decks.length?`<div><span>Plataformas</span><b>${b.geo.decks.length}</b></div>`:''}${b.geo.stairs.length?`<div><span>Escadas</span><b>${b.geo.stairs.length}</b></div>`:''}${b.geo.props.length?`<div><span>Casinhas e objetos prontos</span><b>${b.geo.props.length}</b></div>`:''}
     <div><span>Tipos de material</span><b>${b.mats.length}</b></div>
     ${unknown.length?`<p class="fine"><b>A conferir:</b> ${unknown.join(', ')} (fora do catálogo).</p>`:''}</div>`;
   return head+`<main><div class="strip">${photos}</div>
   ${liteNotice(b)}${draft?summary:''}${planCard(b)}
-  <div class="card"><h2>Pedir ajuste</h2><p class="fine">Só mudanças na construção. Outros assuntos são recusados.</p>
-    <textarea id="pedido" maxlength="160" placeholder="Ex.: paredes internas rosa" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
+  <div class="card"><h2>Pedir ajuste</h2><p class="fine">Diga o que mudar ou o que está diferente da foto. Outros assuntos são recusados.</p>
+    <textarea id="pedido" maxlength="400" rows="4" placeholder="Ex.: a plataforma da esquerda é mais alta e falta a escada até ela" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
     <div class="chips">${['Paredes internas rosa','Telhado verde','Mais uma janela'].map(t=>`<button class="chip" data-act="sugestao" data-t="${t}">${t}</button>`).join('')}</div>
     <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado||'Aplicar ajuste'}</button>
     <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
@@ -153,9 +155,18 @@ function conferir(b){
 
 /* ---------- eventos ---------- */
 function resetStudio(){pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
+/* fotos que deram origem à construção, para a IA comparar com a planta */
+async function originalsOf(b){
+  const all=await Promise.all(b.photos.slice(0,MAX_IMGS).map(async p=>{
+    if(p.startsWith('data:'))return p;
+    try{return (await readImage(await (await fetch(p)).blob()))[0]}catch(e){console.warn(e);return null}
+  }));
+  return all.filter(Boolean);
+}
 async function askChange(b,text,images){
   ocupado='Refazendo…'; aviso=''; render();
-  const res=await AI.adjust(b,rawOf(b.id),text,images,{onLite:()=>{ocupado='Principal indisponível, tentando o reserva…';render()}});
+  const originals=await originalsOf(b);
+  const res=await AI.adjust(b,rawOf(b.id),text,images,{originals,onLite:()=>{ocupado='Principal indisponível, tentando o reserva…';render()}});
   ocupado='';
   if(res.ok){pedido='';commit(b.id,res.raw,res.done,res.lite)} else{aviso=reasonText(res);render()}
 }

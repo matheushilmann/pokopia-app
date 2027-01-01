@@ -22,7 +22,7 @@ for (const id of ['pokopia-analisar-v1', 'pokopia-ajustar-v1', 'pokopia-analisar
   const out = await dp.render(front + body, { input: { pedido: 'telhado "verde"', planta: '{"nome":"Casa & cia"}' } });
   const s = out.output.schema;
   conferir(s, id);
-  assert.equal(s.properties.construcao.required.length, 15);
+  assert.equal(s.properties.construcao.required.length, 17);
   assert.equal(out.model, id.includes('-lite-') ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash');
   assert.deepEqual(s.required, ['recusa']);
   assert.ok(s.properties.construcao.properties.comodos.items.properties.itens);

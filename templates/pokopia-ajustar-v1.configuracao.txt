@@ -6,6 +6,11 @@ input:
   schema:
     pedido?: string
     planta: string
+    originais?(array, fotos originais da construcao):
+      type: object
+      properties:
+        mime_type: string
+        contents: string
     imagens?(array, fotos e quadros de video):
       type: object
       properties:
@@ -68,9 +73,29 @@ output:
                   type: integer
                 y1:
                   type: integer
+                base:
+                  type: integer
                 altura:
                   type: integer
-              required: [x0, x1, y0, y1, altura]
+                cor:
+                  type: string
+              required: [x0, x1, y0, y1, base, altura, cor]
+          plataformas:
+            type: array
+            items:
+              type: object
+              properties:
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                camada:
+                  type: integer
+              required: [x0, x1, y0, y1, camada]
           divisorias:
             type: array
             items:
@@ -84,9 +109,11 @@ output:
                   type: integer
                 y1:
                   type: integer
+                base:
+                  type: integer
                 altura:
                   type: integer
-              required: [x0, x1, y0, y1, altura]
+              required: [x0, x1, y0, y1, base, altura]
           telhados:
             type: array
             items:
@@ -128,9 +155,59 @@ output:
                   type: integer
                 'y':
                   type: integer
-              required: [x, 'y']
-          altura_colunas:
-            type: integer
+                base:
+                  type: integer
+                altura:
+                  type: integer
+              required: [x, 'y', base, altura]
+          escadas:
+            type: array
+            items:
+              type: object
+              properties:
+                tipo:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                z0:
+                  type: integer
+                z1:
+                  type: integer
+                sobe_para:
+                  type: string
+              required: [tipo, x0, x1, y0, y1, z0, z1, sobe_para]
+          prontos:
+            type: array
+            items:
+              type: object
+              properties:
+                item:
+                  type: string
+                nome:
+                  type: string
+                formato:
+                  type: string
+                cor:
+                  type: string
+                x0:
+                  type: integer
+                x1:
+                  type: integer
+                y0:
+                  type: integer
+                y1:
+                  type: integer
+                base:
+                  type: integer
+                altura:
+                  type: integer
+              required: [item, nome, formato, cor, x0, x1, y0, y1, base, altura]
           aberturas:
             type: array
             items:
@@ -229,6 +306,6 @@ output:
                         type: string
                     required: [item, quantidade, rotulo]
               required: [nome, itens]
-        required: [nome, terreno, cores, volumes, divisorias, telhados, beirais, colunas, altura_colunas, aberturas, pisos, muros, cercas, arvores, comodos]
+        required: [nome, terreno, cores, volumes, plataformas, divisorias, telhados, beirais, colunas, escadas, prontos, aberturas, pisos, muros, cercas, arvores, comodos]
     required: [recusa]
 ---

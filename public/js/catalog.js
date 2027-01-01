@@ -17,7 +17,13 @@ const RAW={
   fluff:['Fluff','fluff','Na loja; Pokémon com Litter também deixam cair.'],
   bsand:['Beach sand','sand','Areia fina das praias.'],
   copper:['Copper ingot','ingot','Funda Copper ore na fornalha.'],
-  gold:['Gold ingot','ingot','Funda Gold ore na fornalha.']
+  gold:['Gold ingot','ingot','Funda Gold ore na fornalha.'],
+  stick:['Sturdy stick','log','Como conseguir: a conferir no jogo.'],
+  leaf:['Leaf','plant','Como conseguir: a conferir no jogo.'],
+  vine:['Vine rope','twine','Como conseguir: a conferir no jogo.'],
+  brick:['Brick','clay','Como conseguir: a conferir no jogo.'],
+  ash:['Volcanic ash','sand','Como conseguir: a conferir no jogo.'],
+  concrete:['Concrete','stone','Como conseguir: a conferir no jogo.']
 };
 /* título e detalhe da etapa de juntar material */
 const GET={
@@ -34,7 +40,8 @@ const GET={
   fluff:[n=>`Juntar ${n} Fluff`,()=>'Na loja ou com Pokémon com Litter'],
   bsand:[n=>`Coletar ${n} Beach sand`,()=>'Nas praias'],
   copper:[n=>`Fundir ${n} Copper ingot`,()=>'Copper ore na fornalha'],
-  gold:[n=>`Fundir ${n} Gold ingot`,()=>'Gold ore na fornalha']
+  gold:[n=>`Fundir ${n} Gold ingot`,()=>'Gold ore na fornalha'],
+  ...Object.fromEntries(['stick','leaf','vine','brick','ash','concrete'].map(r=>[r,[n=>`Juntar ${n} ${RAW[r][0]}`,()=>'Como conseguir: a conferir no jogo']]))
 };
 /* blocos que se fabricam. per: material gasto a cada lote de `yield` unidades */
 const PC='Receita na loja do PC em ';
@@ -49,7 +56,9 @@ const BLOCKS={
   pillar:{name:'Wooden pillar',desc:'Base, meio e topo',icon:'pillar',unit:'peças (10 de cada)',yield:30,per:[['lumber',6]],craft:'2 Lumber rendem 10 de cada parte'},
   stonef:{name:'Stone flooring',desc:'Piso de pedra',icon:'floor',unit:'blocos',yield:10,per:[['stone',2]],craft:'2 Stone rendem 10'},
   woodf:{name:'Wooden flooring',desc:'Piso de madeira',icon:'floorw',unit:'blocos',yield:10,per:[['lumber',2]],craft:'2 Lumber rendem 10'},
-  fence:{name:'Metal fencing',desc:'Cerca de metal',icon:'fence',unit:'blocos',yield:10,per:[['ingot',2]],craft:'2 Iron ingot rendem 10',note:PC+'Sparkling Skylands, nível ambiental 2.'}
+  fence:{name:'Metal fencing',desc:'Cerca de metal',icon:'fence',unit:'blocos',yield:10,per:[['ingot',2]],craft:'2 Iron ingot rendem 10',note:PC+'Sparkling Skylands, nível ambiental 2.'},
+  ladder:{name:'Wooden ladder',desc:'Escada de mão',icon:'ladder',unit:'peças',yield:5,per:[['lumber',2]],craft:'2 Lumber rendem 5',note:PC+'Withered Wasteland, nível ambiental 4.'},
+  steps:{name:'Wooden steps',desc:'Degraus',icon:'ladder',unit:'peças',yield:5,per:[['lumber',2]],craft:'2 Lumber rendem 5',note:'A receita vem de um pedido do Slowpoke, em Withered Wasteland.'}
 };
 /* tintas com forma de obter conferida */
 const PAINT={
@@ -72,6 +81,20 @@ const PALETTE={
   purple:color('roxo','roxa','#a98bc9','#c6b0dd','#74539b','#8e6db4','#523a70'),
   gray:color('cinza','cinza','#b9b9bd','#d5d5d8','#77777d','#9d9da3','#55555b'),
   black:color('preto','preta','#575259','#7b757d','#2b272e','#45404a','#1c191e')
+};
+/* casinhas prontas (kits da loja do PC): [nome, receita, largura, profundidade, altura, formato, cor no desenho] */
+const KITS={
+  leafden:['Leaf den (toca de folhas)',{stick:3,leaf:3},2,2,2,'cupula','green'],
+  leafhut:['Leaf hut (cabana de folhas)',{lumber:15,leaf:15},3,3,2,'cupula','green'],
+  leafhouse:['Leaf house (casa de folhas)',{lumber:25,leaf:25,stone:25,vine:25},8,6,6,'caixa','green'],
+  sandden:['Sand den (toca de areia redonda)',{shell:5,stone:5,bsand:5},2,2,2,'cupula','yellow'],
+  sandhut:['Sand hut (cabana de areia redonda)',{shell:10,stone:10,bsand:10},3,3,2,'cupula','yellow'],
+  sandcottage:['Sand cottage (chalé de areia)',{stone:20,brick:20,bsand:20,shell:20},5,4,2,'caixa','yellow'],
+  sandhouse:['Sand house (casa de areia)',{stone:25,brick:25,shell:25,bsand:25},8,6,6,'caixa','yellow'],
+  stoneden:['Stone den (toca de pedra)',{stone:5,ash:10},2,2,2,'cupula','gray'],
+  stonecottage:['Stone cottage (chalé de pedra)',{stone:25,brick:25,ingot:25},5,4,2,'caixa','gray'],
+  stonehouse:['Stone house (casa de pedra)',{stone:25,brick:25,ingot:25,concrete:25},8,6,6,'caixa','gray'],
+  cityden:['City den (toca da cidade)',{pm:5,lumber:5,stone:5},2,2,2,'caixa','white']
 };
 /* móveis e decoração: [nome, ícone, receita]. receita null = sem receita conferida;
    'exp' = exige o Expansion Pass, receita não conferida */
