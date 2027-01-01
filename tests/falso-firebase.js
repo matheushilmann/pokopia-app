@@ -63,10 +63,12 @@ const pool=()=>({nome:'Piscina na praia',terreno:{largura:26,profundidade:24},co
   aberturas:[{tipo:'janela',x0:18,x1:20,y0:5,y1:5,z0:1,z1:1},{tipo:'porta',x0:23,x1:23,y0:5,y1:5,z0:0,z1:1}],pisos:[{tipo:'areia',x0:0,x1:25,y0:0,y1:7},{tipo:'azulejo',x0:0,x1:25,y0:8,y1:23}],muros:[],cercas:[{y:7,x0:16,x1:21}],arvores:[{x0:5,x1:6,y0:3,y1:4},{x0:9,x1:10,y0:3,y1:4},{x0:12,x1:13,y0:3,y1:4}],comodos:[{nome:'Lanchonete',itens:[{item:'shaved-ice',quantidade:2,rotulo:''},{item:'shop-fridge',quantidade:1,rotulo:''}]}]});
 export const getTemplateGenerativeModel=ai=>({generateContent:async({templateId,templateVariables:v},opts)=>{
   window.__calls.push({templateId,vars:v,timeout:opts&&opts.timeout,limited:ai.o.useLimitedUseAppCheckTokens});
+  if(window.__lento&&!templateId.includes('-lite-'))await new Promise(r=>setTimeout(r,window.__lento));
   const reply=o=>({response:{text:()=>typeof o==='string'?o:JSON.stringify(o)}});
   if(window.__fail==='trava'&&!templateId.includes('-lite-'))throw new DOMException('Timeout has expired.','AbortError');
   if(window.__fail==='formato')throw new Error('AI: Error fetching from x: [400 ] Invalid (AI/fetch-error)');
   if(window.__fail==='sobrecarga'&&!templateId.includes('-lite-'))throw new Error('AI: Error fetching: [503 ] The service is currently unavailable. (AI/fetch-error)');
+  if(window.__fail==='quotadia')throw new Error('[429 ] RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier');
   if(window.__fail==='quota')throw new Error('[429 ] RESOURCE_EXHAUSTED quota');
   if(window.__fail==='cortada')return reply('{"recusa":"","constr');
   if(window.__notGame&&v.imagens&&v.imagens.length)return reply({recusa:'nao_e_pokopia'});

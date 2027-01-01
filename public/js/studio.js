@@ -1,6 +1,6 @@
 /* ===================== ENVIO E CONFERÊNCIA ===================== */
 const MAX_IMGS=6, FRAMES=4;
-let envio={items:[],busy:'',error:''}, pedido='', aviso='', ocupado='', armed='', avisoRefazer='';
+let envio={items:[],busy:'',error:''}, pedido='', aviso='', ocupado='', refazendo=false, armed='', avisoRefazer='';
 
 /* ---------- fotos e vídeos, reduzidos no próprio celular ---------- */
 function shrink(source,w,h){
@@ -97,6 +97,42 @@ function undoLast(id){
   reload(); setCheck(v.undo,true);
 }
 
+/* ---------- escolher o modelo, com o tempo previsto ---------- */
+let escolha=null;                          // {kind, imagens:[dataURL]} enquanto os dois botões estão na tela
+const duracao=s=>s<55?`${Math.max(10,Math.round(s/10)*10)} segundos`:s<90?'1 minuto':`${Math.round(s/60)} minutos`;
+function escolhaCard(b){
+  const p={kind:escolha.kind,imagens:escolha.imagens.length,texto:pedido,planta:b?JSON.stringify(toAI(b,rawOf(b.id))).length:0};
+  const op=(q,texto)=>{
+    const fim=semCota[q]>Date.now()&&new Date(semCota[q]).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    return `<button class="modelo ${q}${fim?' fim':''}" data-act="modelo" data-id="${q}"><span><b>${nomeModelo(q)}</b><strong>≈ ${duracao(previsao(q,p))}</strong></span><small>${fim?`<b>Sem cota hoje.</b> Volta às ${fim}.`:texto}</small></button>`;
+  };
+  return `<div class="escolha" role="group" aria-label="Escolher a IA"><p><b>Qual IA vai fazer?</b><button class="more" data-act="desistir">Cancelar</button></p>
+    ${op('principal','Acerta mais os detalhes, mas demora mais.')}${op('reserva','Responde mais rápido, mas erra mais.')}</div>`;
+}
+
+/* ---------- espera pela IA ---------- */
+const relogio=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+/* o que muda a cada segundo: [relógio, aviso, largura da barra, mostra o botão] */
+function estadoEspera(){
+  const s=(Date.now()-espera.desde)/1000, p=espera.previsto, tarde=s>p*1.3+10;
+  return [relogio(s),tarde?'Está demorando mais que o previsto. O pedido continua em andamento.':`Previsão: ${duracao(p)}.`,Math.min(96,Math.round(s/p*(s<p?85:88))),!!espera.trocar&&tarde];
+}
+function esperaCard(texto){
+  if(!espera)return `<p class="busy" role="status">${texto}</p>`;
+  const [t,aviso,largura,botao]=estadoEspera();
+  return `<div class="wait"><p><b role="status">${texto} com o ${nomeModelo(espera.qual)}</b><span data-w="t">${t}</span></p><div class="bar"><u data-w="bar" style="width:${largura}%"></u></div><small data-w="aviso">${aviso}</small><small>Deixe esta tela aberta.</small>
+    <button class="btn white" data-act="usar-reserva" data-w="botao"${botao?'':' hidden'}>Parar e usar o ${nomeModelo('reserva')}</button></div>`;
+}
+/* só troca os números: refazer a tela inteira a cada segundo atrapalharia quem está usando */
+function tickEspera(){
+  if(!espera)return;
+  const [t,aviso,largura,botao]=estadoEspera();
+  document.querySelectorAll('.wait').forEach(w=>{
+    const e=k=>w.querySelector(`[data-w="${k}"]`);
+    e('t').textContent=t; if(e('aviso').textContent!==aviso)e('aviso').textContent=aviso; e('bar').style.width=largura+'%'; e('botao').hidden=!botao;
+  });
+}
+
 /* ---------- telas ---------- */
 const privacyNote='<p class="fine">As imagens são analisadas pelo Gemini no plano gratuito, e o Google pode usá-las para melhorar os produtos dele. Envie só imagens do jogo.</p>';
 function nova(){
@@ -105,9 +141,9 @@ function nova(){
   <p class="warn"><b>Envie só fotos ou vídeos do Pokémon Pokopia.</b> Outras imagens são recusadas.</p>
   ${n?`<div class="thumbs">${envio.items.map((it,i)=>`<figure><img src="${it.url}" alt="Imagem ${i+1}">${it.kind==='video'?'<figcaption>do vídeo</figcaption>':''}<button data-act="tirar" data-i="${i}" aria-label="Tirar imagem ${i+1}">✕</button></figure>`).join('')}</div>`:''}
   <label class="btn white pick">${n?'Adicionar mais':'Escolher fotos ou vídeos'}<input type="file" id="arquivos" accept="image/*,video/*" multiple></label>
-  ${envio.busy?`<p class="busy" role="status">${envio.busy}</p>`:''}
+  ${envio.busy?esperaCard(envio.busy):''}
   ${envio.error?`<p class="msg" role="alert">${envio.error}</p>`:''}
-  <button class="btn" data-act="analisar"${!n||envio.busy?' disabled':''}>Analisar</button>
+  ${escolha?escolhaCard():`<button class="btn" data-act="analisar"${!n||envio.busy?' disabled':''}>Analisar</button>`}
   ${privacyNote}</main>`;
 }
 function planCard(b){
@@ -121,9 +157,9 @@ function planCard(b){
 function liteNotice(b){
   const v=lastVersion(b.id); if(!v||!v.lite)return '';
   return obras[b.id].versions.length===1
-    ?`<div class="msg" role="status"><b>Planta feita pelo modelo reserva.</b> O modelo principal da IA estava indisponível, e o reserva costuma errar mais nos detalhes. Compare com as imagens. Se não ficou boa, refaça mais tarde.
-      <button class="btn white" data-act="refazer"${ocupado?' disabled':''}>${ocupado||'Refazer com o modelo principal'}</button>${avisoRefazer?`<span role="alert">${avisoRefazer}</span>`:''}</div>`
-    :`<div class="msg" role="status"><b>Último ajuste feito pelo modelo reserva.</b> O modelo principal da IA estava indisponível. Se o resultado não ficou bom, desfaça e peça de novo mais tarde.</div>`;
+    ?`<div class="msg" role="status"><b>Planta feita pelo ${nomeModelo('reserva')}.</b> Ele costuma errar mais nos detalhes. Compare com as imagens. Se não ficou boa, refaça mais tarde.
+      <button class="btn white" data-act="refazer"${ocupado?' disabled':''}>${ocupado?'Refazendo…':`Refazer com o ${nomeModelo('principal')} (≈ ${duracao(previsao('principal',{kind:'analisar',imagens:b.photos.length,texto:'',planta:0}))})`}</button>${refazendo&&!WIDE.matches?esperaCard(ocupado):''}${avisoRefazer?`<span role="alert">${avisoRefazer}</span>`:''}</div>`
+    :`<div class="msg" role="status"><b>Último ajuste feito pelo ${nomeModelo('reserva')}.</b> Se o resultado não ficou bom, desfaça e peça de novo com o ${nomeModelo('principal')}.</div>`;
 }
 /* números da planta, para conferir com a foto */
 function summaryCard(b){
@@ -149,9 +185,8 @@ function conferir(b){
   ${liteNotice(b)}${draft?nameBlock(b,'h2')+summaryCard(b):''}${planCard(b)}
   <div class="card"><h2>Pedir ajuste</h2><p class="fine">Diga o que mudar ou o que está diferente da foto. Outros assuntos são recusados.</p>
     <textarea id="pedido" maxlength="400" rows="4" placeholder="Ex.: a plataforma da esquerda é mais alta e falta a escada até ela" aria-label="O que mudar na construção">${esc(pedido)}</textarea>
-    <button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado||'Aplicar ajuste'}</button>
+    ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}${escolha?escolhaCard(b):`<button class="btn" data-act="ajustar"${ocupado?' disabled':''}>${ocupado?'Refazendo…':'Aplicar ajuste'}</button>`}${ocupado&&!refazendo?esperaCard(ocupado):''}
     <label class="btn white pick">Anexar uma ideia (foto ou vídeo)<input type="file" id="ideia" accept="image/*,video/*"></label>
-    ${aviso?`<p class="msg" role="alert">${aviso}</p>`:''}
   </div>
   ${historyCard(b)}
   ${saveError?`<p class="msg" role="alert">${saveError}</p>`:''}
@@ -178,7 +213,7 @@ function saveName(){
 }
 
 /* ---------- eventos ---------- */
-function resetStudio(){renaming=false;nameError='';pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
+function resetStudio(){escolha=null;renaming=false;nameError='';pedido='';aviso='';avisoRefazer='';armed='';envio.error=''}
 /* fotos que deram origem à construção, para a IA comparar com a planta */
 async function originalsOf(b){
   const all=await Promise.all(b.photos.slice(0,MAX_IMGS).map(async p=>{
@@ -187,34 +222,49 @@ async function originalsOf(b){
   }));
   return all.filter(Boolean);
 }
-async function askChange(b,text,images){
-  ocupado='Refazendo…'; aviso=''; render();
+async function askChange(b,images,modelo){
+  ocupado='Fazendo o ajuste'; aviso=''; render();
   const originals=await originalsOf(b);
-  const res=await AI.adjust(b,rawOf(b.id),text,images,{originals,onLite:()=>{ocupado='Principal indisponível, tentando o reserva…';render()}});
+  const res=await AI.adjust(b,rawOf(b.id),pedido,images,{originals,modelo,onTroca(){}});
   ocupado='';
-  if(res.ok){pedido='';deskLeft='ajustes';deskPhoto=null;commit(b.id,res.raw,res.done,res.lite)} else{aviso=reasonText(res);render()}
+  if(res.ok){pedido='';deskLeft='ajustes';deskPhoto=null;commit(b.id,res.raw,res.done,res.lite)}
+  else{aviso=reasonText(res);if(falhou(res))escolha={kind:'ajustar',imagens:images};render()}
 }
+async function analisar(images,modelo){
+  envio.busy='Analisando as imagens'; envio.error=''; render();
+  const res=await AI.analyze({id:newId(),images},{modelo,onTroca(){}});
+  envio.busy='';
+  if(!res.ok){envio.error=reasonText(res);if(falhou(res))escolha={kind:'analisar',imagens:images};render();return}
+  const id=res.raw.id;
+  res.raw.photos=images;
+  obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[],lite:res.lite}]};
+  reload(); saveObra(id,images); envio.items=[];
+  location.hash='#'+id+'-conferir';
+}
+/* o modelo não respondeu (sem cota, fora do ar): a pessoa escolhe de novo */
+const falhou=r=>['limite','ocupado','falha','incompleta'].includes(r.reason);
 /* mesma análise, com as mesmas imagens, agora só no modelo principal */
 async function redo(b){
   const {photos}=rawOf(b.id), images=photos.filter(p=>p.startsWith('data:'));
   if(!images.length){avisoRefazer='Não achei as imagens desta construção.';render();return}
-  ocupado='Refazendo… pode demorar'; avisoRefazer=''; render();
-  const res=await AI.analyze({id:b.id,images},{mainOnly:true});
-  ocupado='';
-  if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o modelo principal']);
-  else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?'O modelo principal ainda não está disponível. A planta atual continua aqui. Tente mais tarde.':reasonText(res);render()}
+  ocupado='Refazendo'; refazendo=true; avisoRefazer=''; render();
+  const res=await AI.analyze({id:b.id,images},{modelo:'principal'});
+  ocupado=''; refazendo=false;
+  if(res.ok)commit(b.id,{...res.raw,photos},['Planta refeita com o '+nomeModelo('principal')]);
+  else{avisoRefazer=res.reason==='limite'||res.reason==='ocupado'?`O ${nomeModelo('principal')} ainda não está disponível. A planta atual continua aqui. Tente mais tarde.`:reasonText(res);render()}
 }
-document.addEventListener('input',e=>{if(e.target.id==='pedido')pedido=e.target.value;if(e.target.id==='nome')newName=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='pedido'){pedido=e.target.value;if(escolha){escolha=null;render()}}if(e.target.id==='nome')newName=e.target.value});
 document.addEventListener('keydown',e=>{if(e.target.id==='nome'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();saveName()}});
 document.addEventListener('change',async e=>{
   const id=e.target.id, files=[...(e.target.files||[])];
-  if(id==='arquivos'&&files.length){e.target.value='';await addFiles(files)}
+  if(id==='arquivos'&&files.length){escolha=null;e.target.value='';await addFiles(files)}
   if(id==='ideia'&&files.length&&!ocupado){
+    escolha=null;
     const {b}=current(), f=files[0]; e.target.value='';
     const kind=f.type.startsWith('image/')?readImage:f.type.startsWith('video/')?readVideo:null;
     if(!kind){aviso='Só aceito fotos e vídeos.';render();return}
     let urls; try{urls=await kind(f)}catch(err){aviso='Não consegui ler este arquivo.';render();return}
-    await askChange(b,pedido,urls);
+    aviso=''; escolha={kind:'ajustar',imagens:urls}; render();
   }
 });
 document.addEventListener('click',async e=>{
@@ -223,24 +273,19 @@ document.addEventListener('click',async e=>{
   /* o que não tem volta pede um segundo toque */
   const sure=armed===act+(id||''); armed='';
   if(act==='sair')Cloud.signOut();
-  else if(act==='tirar'){envio.items.splice(+t.dataset.i,1);render()}
-  else if(act==='analisar'&&envio.items.length&&!envio.busy){
-    envio.busy='Analisando as imagens. Pode levar uns minutos; deixe esta tela aberta.'; envio.error=''; render();
-    const images=envio.items.map(i=>i.url);
-    const res=await AI.analyze({id:newId(),images},{onLite:()=>{envio.busy='Modelo principal indisponível. Tentando o reserva…';render()}});
-    envio.busy='';
-    if(!res.ok){envio.error=reasonText(res);render();return}
-    const id=res.raw.id;
-    res.raw.photos=images;
-    obras[id]={draft:true,versions:[{raw:res.raw,note:null,undo:[],lite:res.lite}]};
-    reload(); saveObra(id,images); envio.items=[];
-    location.hash='#'+id+'-conferir';
-  }
+  else if(act==='tirar'){escolha=null;envio.items.splice(+t.dataset.i,1);render()}
+  else if(act==='analisar'&&envio.items.length&&!envio.busy){envio.error='';escolha={kind:'analisar',imagens:envio.items.map(i=>i.url)};render()}
   else if(act==='ajustar'&&!ocupado){
     if(!pedido.trim()){aviso='Escreva o que mudar na construção.';render();return}
-    await askChange(b,pedido,[]);
+    aviso=''; escolha={kind:'ajustar',imagens:[]}; render();
+  }
+  else if(act==='desistir'){escolha=null;render()}
+  else if(act==='modelo'&&escolha&&!ocupado&&!envio.busy){
+    const e=escolha; escolha=null;
+    await (e.kind==='analisar'?analisar(e.imagens,id):askChange(b,e.imagens,id));
   }
   else if(act==='refazer'&&!ocupado)await redo(b);
+  else if(act==='usar-reserva'){if(espera&&espera.trocar)espera.trocar()}
   else if(act==='desfazer'){aviso='';undoLast(b.id)}
   else if(act==='salvar'){obras[b.id].draft=false;saveObra(b.id);location.hash='#'+b.id+'-resumo'}
   else if(act==='renomear'){renaming=true;nameError='';newName=rawOf(b.id).name||'';render();const i=document.getElementById('nome');i.focus();i.select()}

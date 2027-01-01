@@ -56,7 +56,7 @@ async function rodarCaso(caso,qual){
     const raw=clone(baseRaw('futaba'));
     Object.assign(vars,{pedido:caso.pedido,planta:JSON.stringify(toAI(normalize(raw),raw)).replace(/</g,'\\u003c'),originais:toParts([await provaFoto('assets/futaba.jpg')]),imagens:[]});
   }
-  const t=Date.now(), r=await askOnce(caso.tipo,vars,{principal:false,reserva:true,teste:'Teste'}[qual],WAIT.only), seg=Math.round((Date.now()-t)/1000);
+  const t=Date.now(), r=await askOnce(caso.tipo,vars,{principal:false,reserva:true,teste:'Teste'}[qual],WAIT), seg=Math.round((Date.now()-t)/1000);
   /* resposta cortada é erro do modelo; sem cota ou fora do ar não conta contra ele */
   if(r.error)return r.error==='incompleta'?{seg,a:null,pontos:[['Respondeu no formato certo',false]]}:{seg,erro:r.error,code:r.code};
   return {seg,a:r.answer,pontos:avaliar(caso,r.answer).pontos};
@@ -96,7 +96,7 @@ function telaProva(){
     return `<div class="card caso"><div class="topo"><h2>${c.nome}</h2>${selo}</div><p class="fine">Esperado: ${c.espera}${r?`. Levou ${r.seg} s`:''}</p>
       ${fotos.length||r&&r.a&&r.a.construcao||r&&r.a&&r.a.pintar?`<div class="par">${fotos.map(f=>`<img src="${f}" alt="">`).join('')}${r&&r.a&&!r.a.recusa?`<canvas data-caso="${c.id}" aria-label="Desenho da resposta"></canvas>`:''}</div>`:''}
       ${r&&r.pontos?`<ul class="pontos">${r.pontos.map(([t,ok])=>`<li class="${ok?'sim':'nao'}"><b>${ok?'✓':'✗'}</b>${t}</li>`).join('')}</ul>`:r&&r.erro?`<p class="msg">${REFUSAL[r.erro]}${r.code?` (código ${esc(r.code)})`:''} Não conta como erro do modelo.</p>`:''}
-      ${r&&r.a&&r.a.recusa?`<p class="fine">A IA respondeu: ${esc(String(r.a.recusa).slice(0,120))}</p>`:''}${r&&r.a&&r.a.inventario?`<p class="fine"><b>O que ela viu:</b> ${esc(String(r.a.inventario).slice(0,600))}</p>`:''}
+      ${r&&r.a&&r.a.recusa?`<p class="fine">A IA respondeu: ${esc(String(r.a.recusa).slice(0,120))}</p>`:''}${r&&r.a&&r.a.inventario?`<p class="fine"><b>O que ela viu:</b> ${esc(String(r.a.inventario).slice(0,600))}${String(r.a.inventario).length>600?'…':''}</p>`:''}
       <button class="more" data-prova="caso:${c.id}"${rodando?' disabled':''}>${r?'Testar este de novo':'Testar só este'}</button></div>`;
   };
   return header('Construções','#home','Testar IA','Só as suas contas veem esta página')+`<main class="prova"><div class="card"><table class="placar"><thead><tr><th>Modelo</th><td>Acertos</td><td>Quando</td></tr></thead><tbody>${linhas}</tbody></table></div>

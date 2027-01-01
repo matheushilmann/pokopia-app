@@ -47,9 +47,10 @@ async function parte(nome, tamanho, usar) {
       if (erros.length) throw new Error(erros.join(' | '));
       console.log(`OK   ${nome}: ${oque}`); atual = ''; feito = oque;
     },
+    pedir: async (texto, modelo = 'principal') => { await pg.fill('#pedido', texto); await pg.click('[data-act="ajustar"]'); await pg.click('.modelo.' + modelo); },
     async nova() {
       await t.ir('nova'); await pg.setInputFiles('#arquivos', 'public/assets/futaba.jpg'); await pg.waitForSelector('.thumbs img');
-      await pg.click('[data-act="analisar"]'); await pg.waitForSelector('[data-act="salvar"]'); await pg.waitForTimeout(150);
+      await pg.click('[data-act="analisar"]'); await pg.click('.modelo.principal'); await pg.waitForSelector('[data-act="salvar"]'); await pg.waitForTimeout(150);
     }
   };
   try {
@@ -99,11 +100,26 @@ await parte('celular', { width: 390, height: 844 }, async t => {
   await t.ir('nova'); await pg.setInputFiles('#arquivos', 'package.json'); await pg.waitForTimeout(150);
   await t.ok('recusa arquivo que não é foto nem vídeo', (await t.texto()).includes('Só aceito fotos'));
   await t.nova(); await t.ok('analisa a foto e mostra para conferir', await t.tem3D() && (await t.texto()).includes('Salvar construção'));
-  await pg.fill('#pedido', 'me conta uma piada'); await pg.click('[data-act="ajustar"]'); await pg.waitForSelector('.msg');
+  await t.pedir('me conta uma piada'); await pg.waitForSelector('.msg');
   await t.ok('pedido fora do jogo é barrado', (await t.texto('.msg')).includes('Só ajusto'));
-  await pg.fill('#pedido', 'mais uma janela'); await pg.click('[data-act="ajustar"]'); await pg.waitForSelector('.hist');
+  await pg.fill('#pedido', 'coloque uma torre, uma piscina no pátio e mais duas portas'); await pg.click('[data-act="ajustar"]');
+  const tempo = () => pg.evaluate(() => previsao('principal', { kind: 'ajustar', imagens: 0, texto: pedido, planta: 0 })), dificil = await tempo();
+  await t.ok('mostra as duas IAs com o tempo de cada uma', /Helium[\s\S]*≈ 3 minutos[\s\S]*Lite[\s\S]*≈ 50 segundos/.test(await t.texto('.escolha')) && !(await t.texto('.escolha')).includes('por dia'));
+  await pg.fill('#pedido', 'telhado azul'); await t.ok('pedido simples tem previsão menor, e mudar o texto refaz a escolha', await tempo() < dificil / 2 && await pg.locator('.escolha').count() === 0);
+  await t.pedir('mais uma janela'); await pg.waitForSelector('.hist');
   await t.ok('ajuste aparece no histórico', (await t.texto('.hist')).includes('Janelas'));
   await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(150); await t.ok('desfaz o ajuste', await pg.locator('.hist').count() === 0);
+  /* demorado: ninguém troca a IA sozinho */
+  await pg.evaluate(() => { window.__lento = 600000; }); await t.pedir('mais uma janela'); await pg.waitForSelector('.wait');
+  await t.ok('mostra a previsão e o relógio', (await t.texto('.wait')).includes('Previsão: 2 minutos') && await pg.isHidden('[data-act="usar-reserva"]'));
+  await pg.evaluate(() => { espera.desde -= 600000; }); await pg.waitForSelector('[data-act="usar-reserva"]');
+  await t.ok('10 minutos depois continua com a IA escolhida', (await t.texto('.wait')).includes('com o Helium') && await pg.evaluate(() => !window.__calls.some(c => c.templateId.includes('-lite-'))));
+  await pg.click('[data-act="usar-reserva"]'); await pg.waitForSelector('.hist'); await pg.evaluate(() => { window.__lento = 0; });
+  await t.ok('só troca quando a pessoa pede', (await t.texto()).includes('feito pelo Lite') && await pg.locator('.wait').count() === 0);
+  await pg.click('[data-act="desfazer"]'); await pg.waitForTimeout(150);
+  await pg.evaluate(() => { window.__fail = 'quotadia'; }); await t.pedir('mais uma janela'); await pg.waitForSelector('.msg');
+  await t.ok('sem cota: avisa a hora e devolve a escolha', /Sem cota hoje[\s\S]*Volta às \d\d:\d\d/.test(await t.texto('.modelo.principal')) && await pg.inputValue('#pedido') === 'mais uma janela');
+  await pg.evaluate(() => { window.__fail = null; }); await pg.click('.modelo.reserva'); await pg.waitForSelector('.hist'); await t.ok('e o Lite faz o pedido', (await t.texto()).includes('feito pelo Lite'));
   await pg.click('[data-act="salvar"]'); await pg.waitForSelector('text=Lista de materiais');
   await pg.click('[data-act="renomear"]'); await pg.fill('#nome', 'Minha casa'); await pg.click('[data-act="salvar-nome"]');
   await t.ok('troca o nome', await t.texto('.hero h1') === 'Minha casa');
@@ -129,8 +145,10 @@ await parte('computador', { width: 1440, height: 900 }, async t => {
   await pg.click('[data-desk="stage:fachada"]'); await t.ok('fachadas', (await t.texto('.walls')).includes('66 blocos de janela'));
   for (const aba of ['col', 'pin', 'mov', 'fab']) { await pg.click(`[data-desk="right:${aba}"]`); await t.ok('aba de material ' + aba, await pg.locator('.mats li').count() > 0); }
   await pg.click('.mt'); await t.ok('receita do material', pg.isVisible('.panel')); await pg.keyboard.press('Escape');
+  await pg.fill('#pedido', 'telhado verde'); await pg.click('[data-act="ajustar"]'); await t.ok('escolha da IA no computador', pg.isVisible('.ask .modelo.reserva')); await pg.click('[data-act="desistir"]');
   await t.nova(); await t.ok('conferir antes de salvar', (await t.texto()).includes('Em conferência')); await pg.click('[data-act="salvar"]'); await pg.waitForSelector('.steps');
   await pg.setViewportSize({ width: 1024, height: 700 }); await pg.waitForTimeout(200);
+  await pg.fill('#pedido', 'telhado verde'); await pg.click('[data-act="ajustar"]'); await t.ok('botões da IA cabem numa janela pequena', pg.evaluate(() => { const r = document.querySelector('.stage').getBoundingClientRect(); return [...document.querySelectorAll('.modelo')].every(m => m.getBoundingClientRect().right <= r.right); }));
   await t.ok('cabe numa janela pequena', pg.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
 });
 

@@ -8,7 +8,7 @@ export const CONFIG = {
   modelos: { principal: 'gemini-helium', reserva: 'gemini-3.5-flash-lite', teste: '' },
   templateAnalisar: 'pokopia-analisar-v1',
   templateAjustar: 'pokopia-ajustar-v1',
-  // modelo reserva: usado quando o principal está sem cota ou sobrecarregado
+  // modelo reserva: mais rápido e menos preciso; a pessoa escolhe qual usar
   templateAnalisarLite: 'pokopia-analisar-lite-v1',
   templateAjustarLite: 'pokopia-ajustar-lite-v1',
   templateAnalisarTeste: 'pokopia-analisar-teste',
